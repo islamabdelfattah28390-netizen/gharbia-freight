@@ -1,0 +1,23 @@
+# أسرار — ممنوع تترفع على GitHub
+.env
+.env.*
+!.env.example
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node / Vite
+node_modules/
+dist/
+*.local
+
+# أنظمة ومحررات
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

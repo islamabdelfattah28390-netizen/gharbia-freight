@@ -1,0 +1,23 @@
+{
+  "tricycle": {
+    "base_fare": 60,
+    "per_km": 12,
+    "min_fare": 120,
+    "loaders_fee": 100,
+    "max_load_kg": 500
+  },
+  "quarter_truck": {
+    "base_fare": 150,
+    "per_km": 22,
+    "min_fare": 300,
+    "loaders_fee": 200,
+    "max_load_kg": 1500
+  },
+  "jumbo": {
+    "base_fare": 300,
+    "per_km": 35,
+    "min_fare": 600,
+    "loaders_fee": 350,
+    "max_load_kg": 4000
+  }
+}
