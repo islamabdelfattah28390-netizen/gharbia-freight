@@ -1,7 +1,7 @@
 import type { QuoteRequest, QuoteResponse } from '../types/pricing'
 import { supabase } from './supabase'
 
-const API_URL: string = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
+const API_URL: string = 'https://islam0269' + '.pythonanywhere.com'
 
 export class ApiError extends Error {}
 
