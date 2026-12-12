@@ -110,17 +110,14 @@ export async function createShipment(body: CreateShipmentBody): Promise<Shipment
     .from('shipments')
     .insert({
       merchant_id: userId,
+      vehicle_type: body.vehicle_type,
       pickup_address: body.pickup_address,
       dropoff_address: body.dropoff_address,
-      pickup_lat: body.pickup.lat,
-      pickup_lon: body.pickup.lon,
-      dropoff_lat: body.dropoff.lat,
-      dropoff_lon: body.dropoff.lon,
-      vehicle_type: body.vehicle_type,
+      pickup_location: `SRID=4326;POINT(${body.pickup.lon} ${body.pickup.lat})`,
+      dropoff_location: `SRID=4326;POINT(${body.dropoff.lon} ${body.dropoff.lat})`,
+      distance_km: quote.distance_km,
       cargo_weight_kg: body.cargo_weight_kg ?? 0,
       needs_loaders: body.needs_loaders ?? false,
-      distance_km: quote.distance_km,
-      duration_min: quote.duration_min,
       suggested_price: quote.breakdown.total,
       status: 'pending',
     })
