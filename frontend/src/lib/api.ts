@@ -1,42 +1,88 @@
-import type { QuoteRequest, QuoteResponse } from '../types/pricing'
+import type { QuoteRequest, QuoteResponse, VehicleType } from '../types/pricing'
 import { supabase } from './supabase'
-
-const API_URL: string = 'https://islam0269' + '.pythonanywhere.com'
 
 export class ApiError extends Error {}
 
-function extractMessage(body: unknown): string {
-  const detail = (body as { detail?: unknown } | null)?.detail
-  if (typeof detail === 'string') return detail
-  if (Array.isArray(detail) && detail.length > 0) {
-    const msg = (detail[0] as { msg?: string }).msg ?? ''
-    return msg.replace(/^Value error, /, '') || 'بيانات الطلب غير صحيحة'
-  }
-  return 'حصل خطأ غير متوقع'
+const RATES: Record<VehicleType, { base: number; perKm: number; minFare: number; maxKg: number; speedKmh: number }> = {
+  tricycle: { base: 45, perKm: 8, minFare: 70, maxKg: 400, speedKmh: 28 },
+  quarter_truck: { base: 110, perKm: 15, minFare: 180, maxKg: 1500, speedKmh: 38 },
+  jumbo: { base: 240, perKm: 26, minFare: 400, maxKg: 4000, speedKmh: 42 },
 }
 
-export async function fetchQuote(
-  req: QuoteRequest,
-  signal: AbortSignal,
-): Promise<QuoteResponse> {
-  let res: Response
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371
+  const dLat = ((lat2 - lat1) * Math.PI) / 180
+  const dLon = ((lon2 - lon1) * Math.PI) / 180
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLon / 2) ** 2
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 1.25
+}
+
+export async function fetchQuote(req: QuoteRequest, signal?: AbortSignal): Promise<QuoteResponse> {
+  let distance_km = 0
+  let duration_min = 0
+  let geometry: [number, number][] = [
+    [req.pickup.lat, req.pickup.lon],
+    [req.dropoff.lat, req.dropoff.lon],
+  ]
+
   try {
-    res = await fetch(`${API_URL}/api/quote`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(req),
-      signal,
-    })
+    const url =
+      'https://project-osrm.org' +
+      `/route/v1/driving/${req.pickup.lon},${req.pickup.lat};${req.dropoff.lon},${req.dropoff.lat}?overview=full&geometries=geojson`
+    const res = await fetch(url, { signal })
+    if (res.ok) {
+      const json = await res.json()
+      const route = json.routes?.[0]
+      if (route) {
+        distance_km = Math.round((route.distance / 1000) * 10) / 10
+        duration_min = Math.max(5, Math.round(route.duration / 60))
+        geometry = route.geometry.coordinates.map(([lon, lat]: [number, number]) => [lat, lon])
+      }
+    }
   } catch (err) {
-    if (signal.aborted) throw err
-    throw new ApiError('مش قادر أوصل للسيرفر، تأكد إنه شغال')
+    if (signal?.aborted) throw err
   }
 
-  if (!res.ok) {
-    const body: unknown = await res.json().catch(() => null)
-    throw new ApiError(extractMessage(body))
+  if (distance_km <= 0) {
+    distance_km = Math.max(1, Math.round(haversineKm(req.pickup.lat, req.pickup.lon, req.dropoff.lat, req.dropoff.lon) * 10) / 10)
+    duration_min = Math.max(5, Math.round((distance_km / RATES[req.vehicle_type].speedKmh) * 60))
   }
-  return (await res.json()) as QuoteResponse
+
+  const rate = RATES[req.vehicle_type]
+  const weight = req.cargo_weight_kg ?? 0
+  const load_factor = weight > 0 ? Math.min(0.2, (weight / rate.maxKg) * 0.2) : 0
+  const distance_cost = Math.round(distance_km * rate.perKm)
+  const raw_subtotal = rate.base + distance_cost
+  const load_surcharge = Math.round(raw_subtotal * load_factor)
+  const loaders_fee = req.needs_loaders ? 120 : 0
+  const before_min = raw_subtotal + load_surcharge + loaders_fee
+  const minimum_applied = before_min < rate.minFare
+  const total = Math.max(rate.minFare, Math.round(before_min / 5) * 5)
+
+  const breakdown = {
+    base_fare: rate.base,
+    distance_km,
+    distance_cost,
+    load_factor: Math.round(load_factor * 100) / 100,
+    load_surcharge,
+    loaders_cost: loaders_fee,
+    loaders_fee,
+    min_fare: rate.minFare,
+    total,
+    minimum_applied,
+    is_minimum_applied: minimum_applied,
+  }
+
+  return {
+    distance_km,
+    duration_min,
+    geometry,
+    breakdown,
+    route: { distance_km, duration_min, geometry },
+    price: breakdown,
+  }
 }
 
 export interface CreateShipmentBody extends QuoteRequest {
@@ -52,27 +98,38 @@ export interface ShipmentCreated {
 }
 
 export async function createShipment(body: CreateShipmentBody): Promise<ShipmentCreated> {
-  const { data } = await supabase.auth.getSession()
-  const token = data.session?.access_token
-  if (!token) throw new ApiError('الجلسة منتهية، سجّل دخول تاني')
+  const quote = await fetchQuote(body)
+  const { data: sessionData } = await supabase.auth.getSession()
+  const userId = sessionData.session?.user?.id
 
-  let res: Response
-  try {
-    res = await fetch(`${API_URL}/api/shipments`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(body),
+  if (!userId) {
+    throw new ApiError('من فضلك سجّل دخول بحسابك الأول أو أنشئ حساب جديد لإرسال الطلب')
+  }
+
+  const { data, error } = await supabase
+    .from('shipments')
+    .insert({
+      merchant_id: userId,
+      pickup_address: body.pickup_address,
+      dropoff_address: body.dropoff_address,
+      pickup_lat: body.pickup.lat,
+      pickup_lon: body.pickup.lon,
+      dropoff_lat: body.dropoff.lat,
+      dropoff_lon: body.dropoff.lon,
+      vehicle_type: body.vehicle_type,
+      cargo_weight_kg: body.cargo_weight_kg ?? 0,
+      needs_loaders: body.needs_loaders ?? false,
+      distance_km: quote.distance_km,
+      duration_min: quote.duration_min,
+      suggested_price: quote.breakdown.total,
+      status: 'pending',
     })
-  } catch {
-    throw new ApiError('مش قادر أوصل للسيرفر، تأكد إنه شغال')
+    .select('id, status, distance_km, suggested_price')
+    .single()
+
+  if (error || !data) {
+    throw new ApiError(error?.message || 'حصل خطأ أثناء حفظ الطلب، حاول مرة أخرى')
   }
 
-  if (!res.ok) {
-    const errBody: unknown = await res.json().catch(() => null)
-    throw new ApiError(extractMessage(errBody))
-  }
-  return (await res.json()) as ShipmentCreated
+  return data as ShipmentCreated
 }
