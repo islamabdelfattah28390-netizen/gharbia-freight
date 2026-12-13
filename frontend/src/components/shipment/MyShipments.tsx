@@ -9,25 +9,42 @@ export default function MyShipments({ userId }: { userId: string }) {
   const [actionError, setActionError] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState<string | null>(null)
 
-  async function cancel(id: string) {
+    async function cancel(id: string) {
     if (!window.confirm('متأكد إنك عايز تلغي الطلب ده؟')) return
     setActionError(null)
     setCancelling(id)
 
-    const { data, error: err } = await supabase
-      .from('shipments')
-      .update({ status: 'cancelled' })
-      .eq('id', id)
-      .eq('status', 'pending')
-      .select('id')
+    try {
+      const { data, error: err } = await supabase
+        .from('shipments')
+        .update({ status: 'cancelled' })
+        .eq('id', id)
+        .eq('merchant_id', userId)
+        .eq('status', 'pending')
+        .select('id')
 
-    if (err) setActionError('مقدرناش نلغي الطلب، جرّب تاني')
-    else if (!data || data.length === 0)
-      setActionError('سائق قبل الطلب خلاص، فمبقاش ينفع تلغيه')
-
-    setCancelling(null)
-    await refresh()
+      if (err) {
+        console.error('Cancel shipment error:', err)
+        const msg = err.message?.toLowerCase() ?? ''
+        if (msg.includes('fetch') || msg.includes('network')) {
+          setActionError('مفيش اتصال بالإنترنت، تأكد من الشبكة وجرب تاني')
+        } else {
+          setActionError('غير مسموح بإلغاء الطلب ده دلوقتي')
+        }
+      } else if (!data || data.length === 0) {
+        console.error('Cancel shipment returned 0 rows:', { id, userId })
+        setActionError('غير مسموح بإلغاء الطلب ده (ممكن يكون سائق قبله بالفعل)')
+      } else {
+        await refresh()
+      }
+    } catch (networkErr) {
+      console.error('Cancel shipment network failure:', networkErr)
+      setActionError('مفيش اتصال بالإنترنت، تأكد من الشبكة وجرب تاني')
+    } finally {
+      setCancelling(null)
+    }
   }
+
 
   if (loading) return <p className="p-6 text-center text-slate-500">جاري تحميل طلباتك…</p>
 

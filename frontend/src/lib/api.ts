@@ -138,3 +138,44 @@ export async function createShipment(body: CreateShipmentBody): Promise<Shipment
 
   return data as ShipmentCreated
 }
+
+export async function cancelShipment(shipmentId: string): Promise<void> {
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession()
+  const userId = sessionData.session?.user?.id
+
+  if (sessionError || !userId) {
+    console.error('Cancel shipment auth error:', sessionError)
+    throw new ApiError('الجلسة منتهية، سجّل دخول تاني عشان تلغي الطلب')
+  }
+
+  let res
+  try {
+    res = await supabase
+      .from('shipments')
+      .update({ status: 'cancelled' })
+      .eq('id', shipmentId)
+      .eq('merchant_id', userId)
+      .eq('status', 'pending')
+      .select('id, status')
+  } catch (err) {
+    console.error('Cancel shipment network exception:', err)
+    throw new ApiError('مفيش اتصال بالإنترنت، تأكد من الشبكة وجرب تاني')
+  }
+
+  if (res.error) {
+    console.error('Cancel shipment Supabase error:', res.error)
+    const msg = res.error.message?.toLowerCase() ?? ''
+    if (msg.includes('fetch') || msg.includes('network')) {
+      throw new ApiError('مفيش اتصال بالإنترنت، تأكد من الشبكة وجرب تاني')
+    }
+    throw new ApiError('غير مسموح بإلغاء الطلب ده دلوقتي')
+  }
+
+  if (!res.data || res.data.length === 0) {
+    console.error('Cancel shipment returned 0 rows (not pending, not owner, or RLS blocked):', {
+      shipmentId,
+      userId,
+    })
+    throw new ApiError('غير مسموح بإلغاء الطلب ده (ممكن يكون سائق قبله بالفعل)')
+  }
+}
