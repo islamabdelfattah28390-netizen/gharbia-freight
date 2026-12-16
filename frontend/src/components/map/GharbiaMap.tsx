@@ -23,8 +23,8 @@ const TILE_ATTRIBUTION: string =
 function pin(color: string, label: string) {
   return L.divIcon({
     className: '',
-    iconSize:,
-    iconAnchor:,
+    iconSize: [30, 30],
+    iconAnchor: [15, 30],
     html: `<div style="background:${color};width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center"><span style="transform:rotate(45deg);color:#fff;font-weight:700;font-size:13px;font-family:Tajawal,sans-serif">${label}</span></div>`,
   })
 }
@@ -52,7 +52,7 @@ function FitToPoints({ pickup, dropoff }: { pickup: Point | null; dropoff: Point
           [pickup.lat, pickup.lon],
           [dropoff.lat, dropoff.lon],
         ],
-        { padding:, maxZoom: 14 },
+        { padding: [60, 60], maxZoom: 14 },
       )
     }
   }, [map, pickup, dropoff])
