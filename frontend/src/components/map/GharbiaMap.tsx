@@ -13,11 +13,11 @@ import { GHARBIA_BOUNDS, GHARBIA_CENTER } from '../../config/gharbia'
 import type { Point } from '../../types/pricing'
 
 const TILE_URL: string =
-  import.meta.env.VITE_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+  import.meta.env.VITE_TILE_URL || 'https://openstreetmap.org{z}/{x}/{y}.png'
 
 const TILE_ATTRIBUTION: string =
   import.meta.env.VITE_TILE_ATTRIBUTION ||
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  '&copy; <a href="https://openstreetmap.org">OpenStreetMap</a> contributors'
 
 // أيقونات بدبوس مرسوم بـ CSS (من غير صور خارجية)
 function pin(color: string, label: string) {
