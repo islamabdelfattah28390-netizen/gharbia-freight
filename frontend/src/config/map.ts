@@ -1,0 +1,11 @@
+﻿const env = import.meta.env
+
+export const TILE_URL: string =
+  (env.VITE_TILE_URL as string | undefined) ?? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+
+export const TILE_ATTRIBUTION: string =
+  (env.VITE_TILE_ATTRIBUTION as string | undefined) ??
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+
+export const NOMINATIM_URL: string =
+  (env.VITE_NOMINATIM_URL as string | undefined) ?? 'https://nominatim.openstreetmap.org/reverse'

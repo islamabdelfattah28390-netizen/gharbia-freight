@@ -1,3 +1,4 @@
+﻿import { useAreaName } from '../../lib/geocode'
 import type { PickTarget, Point } from '../../types/pricing'
 
 interface ButtonProps {
@@ -10,6 +11,17 @@ interface ButtonProps {
 }
 
 function PointButton({ active, badge, badgeClass, title, point, onClick }: ButtonProps) {
+  const area = useAreaName(point)
+
+  const coords = point ? `${point.lat.toFixed(4)} ، ${point.lon.toFixed(4)}` : ''
+  const subtitle = point
+    ? area.loading
+      ? 'بنجيب اسم المكان…'
+      : (area.name ?? coords)
+    : active
+      ? 'اضغط على الخريطة للتحديد'
+      : 'لم يتم التحديد'
+
   return (
     <button
       type="button"
@@ -25,15 +37,14 @@ function PointButton({ active, badge, badgeClass, title, point, onClick }: Butto
       >
         {badge}
       </span>
-      <span>
+      <span className="min-w-0">
         <span className="block font-bold">{title}</span>
-        <span className="block text-sm text-slate-500">
-          {point
-            ? `${point.lat.toFixed(4)} ، ${point.lon.toFixed(4)}`
-            : active
-              ? 'اضغط على الخريطة للتحديد'
-              : 'لم يتم التحديد'}
-        </span>
+        <span className="block text-sm text-slate-500">{subtitle}</span>
+        {point && area.name && (
+          <span className="block text-[11px] text-slate-400" dir="ltr">
+            {coords}
+          </span>
+        )}
       </span>
     </button>
   )
