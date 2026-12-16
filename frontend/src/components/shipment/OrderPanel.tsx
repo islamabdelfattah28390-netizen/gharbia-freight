@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { ApiError, createShipment } from '../../lib/api'
-import type { QuoteRequest } from '../../types/pricing'
+import type { QuoteRequest, QuoteResponse } from '../../types/pricing'
 
 interface Props {
   request: QuoteRequest | null
+  quote: QuoteResponse | null
   quoteReady: boolean
   onCreated: () => void
 }
@@ -11,7 +12,7 @@ interface Props {
 const inputClass =
   'w-full rounded-xl border-2 border-slate-200 p-3 outline-none focus:border-emerald-600'
 
-export default function OrderPanel({ request, quoteReady, onCreated }: Props) {
+export default function OrderPanel({ request, quote, quoteReady, onCreated }: Props) {
   const [pickupAddress, setPickupAddress] = useState('')
   const [dropoffAddress, setDropoffAddress] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -20,10 +21,10 @@ export default function OrderPanel({ request, quoteReady, onCreated }: Props) {
   if (!request) return null
 
   const valid = pickupAddress.trim().length >= 3 && dropoffAddress.trim().length >= 3
-  const canSubmit = quoteReady && valid && !submitting
+  const canSubmit = quoteReady && Boolean(quote) && valid && !submitting
 
   async function submit() {
-    if (!request) return
+    if (!request || !quote) return
     setSubmitting(true)
     setError(null)
     try {
@@ -31,6 +32,8 @@ export default function OrderPanel({ request, quoteReady, onCreated }: Props) {
         ...request,
         pickup_address: pickupAddress.trim(),
         dropoff_address: dropoffAddress.trim(),
+        distance_km: quote.distance_km,
+        suggested_price: quote.price.total,
       })
       onCreated()
     } catch (err) {

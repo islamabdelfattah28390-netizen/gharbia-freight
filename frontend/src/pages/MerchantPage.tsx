@@ -113,7 +113,7 @@ export default function MerchantPage({ profile, onSignOut }: Props) {
 
             <PriceCard hasPoints={!!request} loading={loading} error={error} data={data} />
 
-            <OrderPanel request={request} quoteReady={quoteReady} onCreated={handleCreated} />
+            <OrderPanel request={request} quote={data} quoteReady={quoteReady} onCreated={handleCreated} />
 
             {(pickup || dropoff) && (
               <button

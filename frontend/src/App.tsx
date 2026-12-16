@@ -1,12 +1,9 @@
-import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import InstallPrompt from './components/pwa/InstallPrompt'
 import { useAuth } from './hooks/useAuth'
 import AuthPage from './pages/AuthPage'
 import DriverDashboard from './pages/DriverDashboard'
 import MerchantPage from './pages/MerchantPage'
-
-const API_URL: string = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
 
 function Centered({ children }: { children: ReactNode }) {
   return (
@@ -19,16 +16,11 @@ function Centered({ children }: { children: ReactNode }) {
 export default function App() {
   const { session, profile, profileError, loading, signIn, signUp, signOut } = useAuth()
 
-  // سيرفر Render المجاني بينام لو مفيش استخدام، فنصحّيه بدري أول ما التطبيق يفتح
-  useEffect(() => {
-    fetch(`${API_URL}/health`).catch(() => undefined)
-  }, [])
-
   const handleSignOut = () => void signOut()
 
   let screen: ReactNode
   if (loading) {
-    screen = <Centered>جاري التحميل…</Centered>
+    screen = <Centered>جاري التحميل...</Centered>
   } else if (!session) {
     screen = <AuthPage onSignIn={signIn} onSignUp={signUp} />
   } else if (!profile) {

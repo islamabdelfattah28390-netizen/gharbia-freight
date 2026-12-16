@@ -50,6 +50,7 @@ export default function PriceCard({ hasPoints, loading, error, data }: Props) {
   }
 
   const { route, price } = data
+  const isEstimate = Boolean(data.is_estimate)
   const loadPct = Math.round((price.load_factor - 1) * 100)
 
   return (
@@ -60,7 +61,9 @@ export default function PriceCard({ hasPoints, loading, error, data }: Props) {
     >
       <div className="mb-3 grid grid-cols-2 gap-3 text-center">
         <div className="rounded-lg bg-white p-2">
-          <div className="text-xs text-slate-500">المسافة بالسيارة</div>
+          <div className="text-xs text-slate-500">
+            {isEstimate ? 'مسافة تقديرية' : 'المسافة بالسيارة'}
+          </div>
           <div className="text-lg font-bold">{num(route.distance_km)} كم</div>
         </div>
         <div className="rounded-lg bg-white p-2">
@@ -82,9 +85,13 @@ export default function PriceCard({ hasPoints, loading, error, data }: Props) {
       </div>
 
       <div className="mt-3 text-center">
-        <div className="text-sm text-slate-600">النولون التقديري</div>
+        <div className="text-sm text-slate-600">
+          {isEstimate ? 'التسعيرة تقديرية' : 'النولون المقترح'}
+        </div>
         <div className="text-3xl font-bold text-emerald-700">{num(price.total, 0)} جنيه</div>
-        <div className="mt-1 text-xs text-slate-500">السعر تقديري ومقرّب لأقرب ٥ جنيه</div>
+        <div className="mt-1 text-xs text-slate-500">
+          {isEstimate ? 'التسعيرة تقديرية لعدم توفر مسار الطريق حالياً' : 'السعر مقرّب لأقرب ٥ جنيه'}
+        </div>
       </div>
     </div>
   )
