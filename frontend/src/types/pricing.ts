@@ -20,17 +20,18 @@ export interface QuoteBreakdown {
   distance_cost: number
   load_factor: number
   load_surcharge: number
-  loaders_cost: number
+  loaders_cost?: number
   loaders_fee: number
   min_fare: number
   total: number
   minimum_applied: boolean
-  is_minimum_applied: boolean
+  is_minimum_applied?: boolean
 }
 
 export interface QuoteResponse {
   distance_km: number
   duration_min: number
+  is_estimate?: boolean
   geometry: [number, number][]
   breakdown: QuoteBreakdown
   route: {
