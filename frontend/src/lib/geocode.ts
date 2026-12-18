@@ -5,8 +5,10 @@ import type { Point } from '../types/pricing'
 const cache = new Map<string, string>()
 let chain: Promise<void> = Promise.resolve()
 
-function throttle<T>(fn: () => Promise<T>): Promise<T> {
-  const run = chain.then(fn, fn)
+/** طلب واحد كل ١٫١ ثانية، حسب سياسة استخدام Nominatim */
+export function nominatimFetch(url: string): Promise<Response> {
+  const call = () => fetch(url, { headers: { Accept: 'application/json' } })
+  const run = chain.then(call, call)
   chain = run.then(
     () => new Promise<void>((r) => setTimeout(r, 1100)),
     () => new Promise<void>((r) => setTimeout(r, 1100)),
@@ -14,36 +16,33 @@ function throttle<T>(fn: () => Promise<T>): Promise<T> {
   return run
 }
 
-function cacheKey(p: Point): string {
-  return `${p.lat.toFixed(3)},${p.lon.toFixed(3)}`
+/** بنبعت الإحداثيات مقرّبة لمستوى القرية، مش مكان التاجر بالظبط */
+function roundedKey(p: Point): string {
+  return `${p.lat.toFixed(2)},${p.lon.toFixed(2)}`
 }
 
 async function reverse(p: Point): Promise<string | null> {
-  const key = cacheKey(p)
+  const key = roundedKey(p)
   const hit = cache.get(key)
   if (hit) return hit
 
-  const url = `${NOMINATIM_URL}?format=jsonv2&lat=${p.lat}&lon=${p.lon}&zoom=14&accept-language=ar`
-  const res = await throttle(() => fetch(url, { headers: { Accept: 'application/json' } }))
+  const lat = Number(p.lat.toFixed(2))
+  const lon = Number(p.lon.toFixed(2))
+  const url = `${NOMINATIM_URL}?format=jsonv2&lat=${lat}&lon=${lon}&zoom=14&accept-language=ar`
+  const res = await nominatimFetch(url)
   if (!res.ok) throw new Error(`Nominatim HTTP ${res.status}`)
 
-  const data = (await res.json()) as {
-    address?: Record<string, string>
-    display_name?: string
-  }
+  const data = (await res.json()) as { address?: Record<string, string> }
   const a = data.address ?? {}
-  const name =
-    a.village ??
-    a.town ??
-    a.city ??
-    a.suburb ??
-    a.hamlet ??
-    a.municipality ??
-    a.county ??
-    a.state_district ??
-    data.display_name?.split(',')[0] ??
-    null
 
+  const city = a.city ?? a.town ?? a.municipality ?? null
+  const village = a.village ?? a.hamlet ?? a.suburb ?? a.neighbourhood ?? null
+
+  let name: string | null = null
+  if (city && village && city !== village) name = `${village}، ${city}`
+  else name = city ?? village ?? null
+
+  // ممنوع نرجع اسم المحافظة أو الدولة — مش مفيد للتاجر
   if (name) cache.set(key, name)
   return name
 }
@@ -60,18 +59,22 @@ export function useAreaName(point: Point | null): { name: string | null; loading
     }
     let alive = true
     setLoading(true)
-    reverse(point)
-      .then((n) => {
-        if (alive) setName(n)
-      })
-      .catch(() => {
-        if (alive) setName(null)
-      })
-      .finally(() => {
-        if (alive) setLoading(false)
-      })
+    const timer = setTimeout(() => {
+      reverse(point)
+        .then((n) => {
+          if (alive) setName(n)
+        })
+        .catch(() => {
+          if (alive) setName(null)
+        })
+        .finally(() => {
+          if (alive) setLoading(false)
+        })
+    }, 400)
+
     return () => {
       alive = false
+      clearTimeout(timer)
     }
   }, [point])
 

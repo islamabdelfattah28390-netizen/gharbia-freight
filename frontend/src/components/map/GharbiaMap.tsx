@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css'
 import {
   MapContainer,
   Marker,
+  Polyline,
   Rectangle,
   TileLayer,
   useMap,
@@ -11,7 +12,7 @@ import {
 } from 'react-leaflet'
 import { GHARBIA_BOUNDS, GHARBIA_CENTER } from '../../config/gharbia'
 import { TILE_ATTRIBUTION, TILE_URL } from '../../config/map'
-import type { Point } from '../../types/pricing'
+import type { PickTarget, Point } from '../../types/pricing'
 
 function pin(color: string, label: string) {
   return L.divIcon({
@@ -36,26 +37,40 @@ function ClickHandler({ onPick }: { onPick: (p: Point) => void }) {
   return null
 }
 
-function pairKey(pickup: Point | null, dropoff: Point | null): string {
-  if (!pickup || !dropoff) return ''
-  return `${pickup.lat.toFixed(4)},${pickup.lon.toFixed(4)}|${dropoff.lat.toFixed(4)},${dropoff.lon.toFixed(4)}`
-}
-
-function FitToPoints({ pickup, dropoff }: { pickup: Point | null; dropoff: Point | null }) {
+/** بيوسّع الخريطة مرة واحدة بس لما النقط تبقى بره الشاشة، مش مع كل ضغطة */
+function FitToPoints({
+  pickup,
+  dropoff,
+  route,
+}: {
+  pickup: Point | null
+  dropoff: Point | null
+  route: [number, number][] | null
+}) {
   const map = useMap()
   const lastKey = useRef('')
 
   useEffect(() => {
-    const key = pairKey(pickup, dropoff)
+    const line = route && route.length >= 2 ? route : null
+    const key = line
+      ? `r:${line.length}:${line[0].join(',')}:${line[line.length - 1].join(',')}`
+      : pickup && dropoff
+        ? `p:${pickup.lat},${pickup.lon},${dropoff.lat},${dropoff.lon}`
+        : ''
+
     if (!key || key === lastKey.current) return
-    if (!pickup || !dropoff) return
-
-    const bounds = L.latLngBounds([pickup.lat, pickup.lon], [dropoff.lat, dropoff.lon])
     lastKey.current = key
-    if (map.getBounds().contains(bounds)) return
 
-    map.fitBounds(bounds, { padding: [60, 60], maxZoom: 14 })
-  }, [map, pickup, dropoff])
+    const bounds = line
+      ? L.latLngBounds(line.map(([lat, lon]) => [lat, lon] as [number, number]))
+      : L.latLngBounds(
+          [pickup!.lat, pickup!.lon],
+          [dropoff!.lat, dropoff!.lon],
+        )
+
+    if (map.getBounds().contains(bounds)) return
+    map.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 })
+  }, [map, pickup, dropoff, route])
 
   return null
 }
@@ -63,13 +78,22 @@ function FitToPoints({ pickup, dropoff }: { pickup: Point | null; dropoff: Point
 interface Props {
   pickup: Point | null
   dropoff: Point | null
+  route?: [number, number][] | null
   onPick: (p: Point) => void
+  onMove?: (which: PickTarget, p: Point) => void
 }
 
-export default function GharbiaMap({ pickup, dropoff, onPick }: Props) {
+export default function GharbiaMap({ pickup, dropoff, route = null, onPick, onMove }: Props) {
   const [tilesReady, setTilesReady] = useState(false)
 
+  function handleDrag(which: PickTarget, e: L.LeafletEvent) {
+    if (!onMove) return
+    const ll = (e.target as L.Marker).getLatLng()
+    onMove(which, { lat: Number(ll.lat.toFixed(6)), lon: Number(ll.lng.toFixed(6)) })
+  }
+
   return (
+    // الخريطة دايماً LTR عشان أزرار Leaflet تفضل شغالة صح داخل صفحة RTL
     <div dir="ltr" className="relative h-full w-full">
       {!tilesReady && (
         <div className="absolute inset-0 z-[1000] flex items-center justify-center bg-slate-100 text-sm text-slate-500">
@@ -87,7 +111,7 @@ export default function GharbiaMap({ pickup, dropoff, onPick }: Props) {
         <TileLayer
           url={TILE_URL}
           attribution={TILE_ATTRIBUTION}
-          eventHandlers={{ load: () => setTilesReady(true) }}
+          eventHandlers={{ tileload: () => setTilesReady(true) }}
         />
         <Rectangle
           bounds={GHARBIA_BOUNDS}
@@ -95,9 +119,31 @@ export default function GharbiaMap({ pickup, dropoff, onPick }: Props) {
           interactive={false}
         />
         <ClickHandler onPick={onPick} />
-        <FitToPoints pickup={pickup} dropoff={dropoff} />
-        {pickup && <Marker position={[pickup.lat, pickup.lon]} icon={pickupIcon} />}
-        {dropoff && <Marker position={[dropoff.lat, dropoff.lon]} icon={dropoffIcon} />}
+        <FitToPoints pickup={pickup} dropoff={dropoff} route={route} />
+
+        {route && route.length >= 2 && (
+          <Polyline
+            positions={route}
+            pathOptions={{ color: '#059669', weight: 4, opacity: 0.85 }}
+          />
+        )}
+
+        {pickup && (
+          <Marker
+            position={[pickup.lat, pickup.lon]}
+            icon={pickupIcon}
+            draggable={Boolean(onMove)}
+            eventHandlers={{ dragend: (e) => handleDrag('pickup', e) }}
+          />
+        )}
+        {dropoff && (
+          <Marker
+            position={[dropoff.lat, dropoff.lon]}
+            icon={dropoffIcon}
+            draggable={Boolean(onMove)}
+            eventHandlers={{ dragend: (e) => handleDrag('dropoff', e) }}
+          />
+        )}
       </MapContainer>
     </div>
   )

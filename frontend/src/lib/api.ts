@@ -11,7 +11,7 @@ const RATES: Record<VehicleType, { base: number; perKm: number; minFare: number;
 }
 
 export async function fetchQuote(req: QuoteRequest, signal?: AbortSignal): Promise<QuoteResponse> {
-  const { distanceKm, durationMin, isEstimate } = await getDrivingRoute(
+  const { distanceKm, durationMin, isEstimate, geometry } = await getDrivingRoute(
     req.pickup.lat,
     req.pickup.lon,
     req.dropoff.lat,
@@ -19,11 +19,6 @@ export async function fetchQuote(req: QuoteRequest, signal?: AbortSignal): Promi
     req.vehicle_type,
     signal,
   )
-
-  const geometry: [number, number][] = [
-    [req.pickup.lat, req.pickup.lon],
-    [req.dropoff.lat, req.dropoff.lon],
-  ]
 
   const rate = RATES[req.vehicle_type]
   const weight = req.cargo_weight_kg ?? 0

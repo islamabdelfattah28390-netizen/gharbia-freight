@@ -115,6 +115,13 @@ export default function DriverDashboard({ profile, onSignOut }: Props) {
   }
 
   async function advance(s: Shipment, next: 'in_transit' | 'completed') {
+    if (
+      next === 'completed' &&
+      !window.confirm(
+        `متأكد إنك سلّمت الشحنة؟ هتتخصم عمولة التطبيق (${num(settings.commissionRate * 100, 0)}٪) من محفظتك فورًا`,
+      )
+    )
+      return
     setBusyId(s.id)
     setMessage(null)
     const { data, error: err } = await supabase

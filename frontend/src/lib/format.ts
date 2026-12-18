@@ -43,5 +43,5 @@ export function shortDate(iso: string): string {
 }
 
 export function osmLink(lat: number, lon: number): string {
-  return `https://openstreetmap.org{lat}&mlon=${lon}#map=16/${lat}/${lon}`
+  return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}`
 }

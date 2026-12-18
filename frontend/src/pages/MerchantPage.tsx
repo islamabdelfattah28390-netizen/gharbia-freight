@@ -42,6 +42,16 @@ export default function MerchantPage({ profile, onSignOut }: Props) {
     }
   }
 
+  function setPoint(t: PickTarget, p: Point) {
+    if (!inGharbia(p.lat, p.lon)) {
+      setNotice('الموقع ده خارج حدود محافظة الغربية')
+      return
+    }
+    setNotice(null)
+    if (t === 'pickup') setPickup(p)
+    else setDropoff(p)
+  }
+
   function reset() {
     setPickup(null)
     setDropoff(null)
@@ -100,7 +110,13 @@ export default function MerchantPage({ profile, onSignOut }: Props) {
               </div>
             )}
 
-            <PointPicker pickup={pickup} dropoff={dropoff} target={target} onTarget={setTarget} />
+            <PointPicker
+              pickup={pickup}
+              dropoff={dropoff}
+              target={target}
+              onTarget={setTarget}
+              onSetPoint={setPoint}
+            />
 
             <QuoteForm
               vehicle={vehicle}
@@ -127,7 +143,13 @@ export default function MerchantPage({ profile, onSignOut }: Props) {
           </aside>
 
           <main className="order-1 h-[55vh] lg:order-2 lg:h-[calc(100vh-3.5rem)]">
-            <GharbiaMap pickup={pickup} dropoff={dropoff} onPick={handlePick} />
+            <GharbiaMap
+              pickup={pickup}
+              dropoff={dropoff}
+              route={data?.geometry ?? null}
+              onPick={handlePick}
+              onMove={setPoint}
+            />
           </main>
         </div>
       )}

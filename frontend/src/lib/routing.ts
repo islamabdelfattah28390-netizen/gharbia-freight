@@ -6,6 +6,8 @@ export interface RouteMetrics {
   distanceKm: number
   durationMin: number
   isEstimate: boolean
+  /** نقاط الطريق [lat, lon] جاهزة للرسم على Leaflet */
+  geometry: [number, number][]
 }
 
 const SPEED_KMH: Record<VehicleType, number> = {
@@ -55,7 +57,7 @@ export async function getDrivingRoute(
   externalSignal?.addEventListener('abort', onExternalAbort)
 
   try {
-    const url = `${ROUTING_BASE_URL}/route/v1/driving/${lon1},${lat1};${lon2},${lat2}?overview=false`
+    const url = `${ROUTING_BASE_URL}/route/v1/driving/${lon1},${lat1};${lon2},${lat2}?overview=full&geometries=geojson`
     const res = await fetch(url, { signal: timeoutController.signal })
     if (!res.ok) {
       throw new Error(`OSRM HTTP ${res.status}`)
@@ -67,10 +69,18 @@ export async function getDrivingRoute(
       throw new Error('OSRM invalid route payload')
     }
 
+    const raw = route.geometry?.coordinates
+    const line: [number, number][] = Array.isArray(raw)
+      ? (raw as [number, number][]).map(([lon, lat]) => [lat, lon])
+      : []
+    const geometry: [number, number][] =
+      line.length >= 2 ? line : [[lat1, lon1], [lat2, lon2]]
+
     const result: RouteMetrics = {
       distanceKm: Math.round((route.distance / 1000) * 10) / 10,
       durationMin: Math.max(5, Math.round(route.duration / 60)),
       isEstimate: false,
+      geometry,
     }
     routeCache.set(key, result)
     return result
@@ -84,6 +94,10 @@ export async function getDrivingRoute(
       distanceKm: fallbackKm,
       durationMin: fallbackMin,
       isEstimate: true,
+      geometry: [
+        [lat1, lon1],
+        [lat2, lon2],
+      ],
     }
     routeCache.set(key, fallback)
     return fallback
