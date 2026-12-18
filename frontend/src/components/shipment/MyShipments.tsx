@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useShipments } from '../../hooks/useShipments'
-import { VEHICLE_LABEL, num, osmLink, timeAgo } from '../../lib/format'
+import { VEHICLE_LABEL, num, timeAgo } from '../../lib/format'
 import { supabase } from '../../lib/supabase'
 import StatusBadge from './StatusBadge'
 
@@ -83,26 +83,10 @@ export default function MyShipments({ userId }: { userId: string }) {
               <div>
                 <span className="font-bold text-green-700">من: </span>
                 {s.pickup_address}
-                <a
-                  href={osmLink(s.pickup_lat, s.pickup_lon)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="ms-2 text-xs text-sky-700 underline"
-                >
-                  الخريطة
-                </a>
               </div>
               <div>
                 <span className="font-bold text-red-700">إلى: </span>
                 {s.dropoff_address}
-                <a
-                  href={osmLink(s.dropoff_lat, s.dropoff_lon)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="ms-2 text-xs text-sky-700 underline"
-                >
-                  الخريطة
-                </a>
               </div>
             </div>
 
