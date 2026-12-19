@@ -1,78 +1,79 @@
 ﻿import { useEffect, useRef, useState } from 'react'
-import L from 'leaflet'
-import 'leaflet/dist/leaflet.css'
 import {
-  MapContainer,
-  Marker,
-  Polyline,
-  Rectangle,
-  TileLayer,
-  useMap,
-  useMapEvents,
-} from 'react-leaflet'
+  Map as MapLibreMap,
+  Marker as MapLibreMarker,
+  NavigationControl,
+  LngLatBounds,
+  GeoJSONSource,
+  setRTLTextPlugin,
+  type MapMouseEvent,
+} from 'maplibre-gl'
+import type { Feature, Polygon, LineString } from 'geojson'
+import 'maplibre-gl/dist/maplibre-gl.css'
 import { GHARBIA_BOUNDS, GHARBIA_CENTER } from '../../config/gharbia'
-import { TILE_ATTRIBUTION, TILE_URL } from '../../config/map'
 import type { PickTarget, Point } from '../../types/pricing'
 
-function pin(color: string, label: string) {
-  return L.divIcon({
-    className: '',
-    iconSize: [30, 30],
-    iconAnchor: [15, 30],
-    html: `<div style="background:${color};width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center"><span style="transform:rotate(45deg);color:#fff;font-weight:700;font-size:13px;font-family:Tajawal,sans-serif">${label}</span></div>`,
-  })
-}
-const pickupIcon = pin('#16a34a', 'أ')
-const dropoffIcon = pin('#dc2626', 'ب')
+/**
+ * ستايل الخريطة: OpenFreeMap — مجاني، بدون مفتاح، ومسموح للاستخدام التجاري.
+ * أسماء المدن والقرى بتظهر بلغة المكان نفسه (عربي في مصر).
+ */
+const MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty'
 
-function ClickHandler({ onPick }: { onPick: (p: Point) => void }) {
-  useMapEvents({
-    click(e) {
-      onPick({
-        lat: Number(e.latlng.lat.toFixed(6)),
-        lon: Number(e.latlng.lng.toFixed(6)),
-      })
+// بلجن RTL لازم عشان الحروف العربية تتوصل وتتقرأ صح على الخريطة
+void setRTLTextPlugin(
+  'https://unpkg.com/@mapbox/mapbox-gl-rtl-text@0.3.0/mapbox-gl-rtl-text.js',
+  true,
+)
+
+const [[LAT_MIN, LON_MIN], [LAT_MAX, LON_MAX]] = GHARBIA_BOUNDS
+
+function pinElement(color: string, label: string): HTMLDivElement {
+  const el = document.createElement('div')
+  el.style.cssText = [
+    `background:${color}`,
+    'width:30px',
+    'height:30px',
+    'border-radius:50% 50% 50% 0',
+    'transform:rotate(-45deg)',
+    'border:2px solid #fff',
+    'box-shadow:0 1px 5px rgba(0,0,0,.45)',
+    'display:flex',
+    'align-items:center',
+    'justify-content:center',
+    'cursor:pointer',
+  ].join(';')
+  const span = document.createElement('span')
+  span.textContent = label
+  span.style.cssText =
+    'transform:rotate(45deg);color:#fff;font-weight:700;font-size:13px;font-family:Tajawal,sans-serif'
+  el.appendChild(span)
+  return el
+}
+
+/** مستطيل حدود المحافظة كـ GeoJSON */
+function boundsPolygon(): Feature<Polygon> {
+  return {
+    type: 'Feature',
+    properties: {},
+    geometry: {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [LON_MIN, LAT_MIN],
+          [LON_MAX, LAT_MIN],
+          [LON_MAX, LAT_MAX],
+          [LON_MIN, LAT_MAX],
+          [LON_MIN, LAT_MIN],
+        ],
+      ],
     },
-  })
-  return null
+  }
 }
 
-/** بيوسّع الخريطة مرة واحدة بس لما النقط تبقى بره الشاشة، مش مع كل ضغطة */
-function FitToPoints({
-  pickup,
-  dropoff,
-  route,
-}: {
-  pickup: Point | null
-  dropoff: Point | null
-  route: [number, number][] | null
-}) {
-  const map = useMap()
-  const lastKey = useRef('')
-
-  useEffect(() => {
-    const line = route && route.length >= 2 ? route : null
-    const key = line
-      ? `r:${line.length}:${line[0].join(',')}:${line[line.length - 1].join(',')}`
-      : pickup && dropoff
-        ? `p:${pickup.lat},${pickup.lon},${dropoff.lat},${dropoff.lon}`
-        : ''
-
-    if (!key || key === lastKey.current) return
-    lastKey.current = key
-
-    const bounds = line
-      ? L.latLngBounds(line.map(([lat, lon]) => [lat, lon] as [number, number]))
-      : L.latLngBounds(
-          [pickup!.lat, pickup!.lon],
-          [dropoff!.lat, dropoff!.lon],
-        )
-
-    if (map.getBounds().contains(bounds)) return
-    map.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 })
-  }, [map, pickup, dropoff, route])
-
-  return null
+const emptyLine: Feature<LineString> = {
+  type: 'Feature',
+  properties: {},
+  geometry: { type: 'LineString', coordinates: [] },
 }
 
 interface Props {
@@ -84,67 +85,192 @@ interface Props {
 }
 
 export default function GharbiaMap({ pickup, dropoff, route = null, onPick, onMove }: Props) {
-  const [tilesReady, setTilesReady] = useState(false)
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const mapRef = useRef<MapLibreMap | null>(null)
+  const pickupMarker = useRef<MapLibreMarker | null>(null)
+  const dropoffMarker = useRef<MapLibreMarker | null>(null)
+  const lastFitKey = useRef('')
+  const [ready, setReady] = useState(false)
 
-  function handleDrag(which: PickTarget, e: L.LeafletEvent) {
-    if (!onMove) return
-    const ll = (e.target as L.Marker).getLatLng()
-    onMove(which, { lat: Number(ll.lat.toFixed(6)), lon: Number(ll.lng.toFixed(6)) })
-  }
+  // نحدّث المراجع كل مرة عشان ما نعيدش بناء الخريطة لما الأب يعمل rerender
+  const onPickRef = useRef(onPick)
+  onPickRef.current = onPick
+  const onMoveRef = useRef(onMove)
+  onMoveRef.current = onMove
+
+  useEffect(() => {
+    if (!containerRef.current) return
+
+    const map = new MapLibreMap({
+      container: containerRef.current,
+      style: MAP_STYLE_URL,
+      center: [GHARBIA_CENTER[1], GHARBIA_CENTER[0]],
+      zoom: 11,
+      minZoom: 10,
+      maxBounds: [
+        [LON_MIN, LAT_MIN],
+        [LON_MAX, LAT_MAX],
+      ],
+    })
+    mapRef.current = map
+    map.addControl(new NavigationControl({ showCompass: false }), 'top-left')
+
+    map.on('load', () => {
+      map.addSource('gharbia-bounds', { type: 'geojson', data: boundsPolygon() })
+      map.addLayer({
+        id: 'gharbia-bounds',
+        type: 'line',
+        source: 'gharbia-bounds',
+        paint: { 'line-color': '#059669', 'line-width': 2, 'line-dasharray': [2, 2] },
+      })
+
+      map.addSource('route', { type: 'geojson', data: emptyLine })
+      map.addLayer({
+        id: 'route',
+        type: 'line',
+        source: 'route',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#059669', 'line-width': 4, 'line-opacity': 0.85 },
+      })
+
+      setReady(true)
+    })
+
+    map.on('click', (e: MapMouseEvent) => {
+      onPickRef.current({
+        lat: Number(e.lngLat.lat.toFixed(6)),
+        lon: Number(e.lngLat.lng.toFixed(6)),
+      })
+    })
+
+    return () => {
+      pickupMarker.current = null
+      dropoffMarker.current = null
+      lastFitKey.current = ''
+      setReady(false)
+      map.remove()
+      mapRef.current = null
+    }
+  }, [])
+
+  // دبابيس التحميل والتفريغ
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !ready) return
+
+    if (pickup) {
+      if (!pickupMarker.current) {
+        const marker = new MapLibreMarker({
+          element: pinElement('#16a34a', 'أ'),
+          anchor: 'bottom',
+          draggable: Boolean(onMove),
+        })
+          .setLngLat([pickup.lon, pickup.lat])
+          .addTo(map)
+
+        marker.on('dragend', () => {
+          const ll = marker.getLngLat()
+          onMoveRef.current?.('pickup', {
+            lat: Number(ll.lat.toFixed(6)),
+            lon: Number(ll.lng.toFixed(6)),
+          })
+        })
+        pickupMarker.current = marker
+      } else {
+        pickupMarker.current.setLngLat([pickup.lon, pickup.lat])
+      }
+    } else if (pickupMarker.current) {
+      pickupMarker.current.remove()
+      pickupMarker.current = null
+    }
+  }, [pickup, ready, onMove])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !ready) return
+
+    if (dropoff) {
+      if (!dropoffMarker.current) {
+        const marker = new MapLibreMarker({
+          element: pinElement('#dc2626', 'ب'),
+          anchor: 'bottom',
+          draggable: Boolean(onMove),
+        })
+          .setLngLat([dropoff.lon, dropoff.lat])
+          .addTo(map)
+
+        marker.on('dragend', () => {
+          const ll = marker.getLngLat()
+          onMoveRef.current?.('dropoff', {
+            lat: Number(ll.lat.toFixed(6)),
+            lon: Number(ll.lng.toFixed(6)),
+          })
+        })
+        dropoffMarker.current = marker
+      } else {
+        dropoffMarker.current.setLngLat([dropoff.lon, dropoff.lat])
+      }
+    } else if (dropoffMarker.current) {
+      dropoffMarker.current.remove()
+      dropoffMarker.current = null
+    }
+  }, [dropoff, ready, onMove])
+
+  // خط السير
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !ready) return
+    const source = map.getSource('route') as GeoJSONSource | undefined
+    if (!source) return
+    const coords = route && route.length >= 2 ? route.map(([lat, lon]) => [lon, lat]) : []
+    source.setData({
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'LineString', coordinates: coords },
+    })
+  }, [route, ready])
+
+  // نوسّع الخريطة مرة واحدة لما النقط تبقى بره الشاشة
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !ready) return
+
+    const line = route && route.length >= 2 ? route : null
+    const key = line
+      ? `r:${line.length}:${line[0].join(',')}:${line[line.length - 1].join(',')}`
+      : pickup && dropoff
+        ? `p:${pickup.lat},${pickup.lon},${dropoff.lat},${dropoff.lon}`
+        : ''
+
+    if (!key || key === lastFitKey.current) return
+    lastFitKey.current = key
+
+    const points: [number, number][] = line
+      ? line.map(([lat, lon]) => [lon, lat] as [number, number])
+      : [
+          [pickup!.lon, pickup!.lat],
+          [dropoff!.lon, dropoff!.lat],
+        ]
+
+    const bounds = points.reduce(
+      (acc, p) => acc.extend(p),
+      new LngLatBounds(points[0], points[0]),
+    )
+
+    const view = map.getBounds()
+    if (points.every((p) => view.contains(p))) return
+    map.fitBounds(bounds, { padding: 50, maxZoom: 15 })
+  }, [pickup, dropoff, route, ready])
 
   return (
-    // الخريطة دايماً LTR عشان أزرار Leaflet تفضل شغالة صح داخل صفحة RTL
+    // الخريطة دايماً LTR عشان أزرار التحكم تفضل شغالة صح داخل صفحة RTL
     <div dir="ltr" className="relative h-full w-full">
-      {!tilesReady && (
+      {!ready && (
         <div className="absolute inset-0 z-[1000] flex items-center justify-center bg-slate-100 text-sm text-slate-500">
           بيحمّل الخريطة…
         </div>
       )}
-      <MapContainer
-        center={GHARBIA_CENTER}
-        zoom={11}
-        minZoom={10}
-        maxBounds={GHARBIA_BOUNDS}
-        maxBoundsViscosity={1.0}
-        className="h-full w-full"
-      >
-        <TileLayer
-          url={TILE_URL}
-          attribution={TILE_ATTRIBUTION}
-          eventHandlers={{ tileload: () => setTilesReady(true) }}
-        />
-        <Rectangle
-          bounds={GHARBIA_BOUNDS}
-          pathOptions={{ color: '#059669', weight: 2, dashArray: '6 6', fill: false }}
-          interactive={false}
-        />
-        <ClickHandler onPick={onPick} />
-        <FitToPoints pickup={pickup} dropoff={dropoff} route={route} />
-
-        {route && route.length >= 2 && (
-          <Polyline
-            positions={route}
-            pathOptions={{ color: '#059669', weight: 4, opacity: 0.85 }}
-          />
-        )}
-
-        {pickup && (
-          <Marker
-            position={[pickup.lat, pickup.lon]}
-            icon={pickupIcon}
-            draggable={Boolean(onMove)}
-            eventHandlers={{ dragend: (e) => handleDrag('pickup', e) }}
-          />
-        )}
-        {dropoff && (
-          <Marker
-            position={[dropoff.lat, dropoff.lon]}
-            icon={dropoffIcon}
-            draggable={Boolean(onMove)}
-            eventHandlers={{ dragend: (e) => handleDrag('dropoff', e) }}
-          />
-        )}
-      </MapContainer>
+      <div ref={containerRef} className="h-full w-full" />
     </div>
   )
 }
