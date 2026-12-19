@@ -6,10 +6,13 @@ import {
   LngLatBounds,
   GeoJSONSource,
   setRTLTextPlugin,
+  setWorkerUrl,
   type MapMouseEvent,
 } from 'maplibre-gl'
 import type { Feature, Polygon, LineString } from 'geojson'
 import 'maplibre-gl/dist/maplibre-gl.css'
+// ملف الـ worker لازم يتحمّل مع البيلد، وإلا الخريطة ما بتظهرش خالص
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { GHARBIA_BOUNDS, GHARBIA_CENTER } from '../../config/gharbia'
 import type { PickTarget, Point } from '../../types/pricing'
 
@@ -20,6 +23,8 @@ import type { PickTarget, Point } from '../../types/pricing'
 const MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty'
 
 // بلجن RTL لازم عشان الحروف العربية تتوصل وتتقرأ صح على الخريطة
+setWorkerUrl(maplibreWorkerUrl)
+
 void setRTLTextPlugin(
   'https://unpkg.com/@mapbox/mapbox-gl-rtl-text@0.3.0/mapbox-gl-rtl-text.js',
   true,
