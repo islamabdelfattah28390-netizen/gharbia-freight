@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useShipments } from '../../hooks/useShipments'
 import { VEHICLE_LABEL, num, timeAgo } from '../../lib/format'
 import { supabase } from '../../lib/supabase'
@@ -8,8 +8,19 @@ export default function MyShipments({ userId }: { userId: string }) {
   const { shipments, people, vehicles, loading, error, refresh } = useShipments(userId)
   const [actionError, setActionError] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState<string | null>(null)
+  const [slow, setSlow] = useState(false)
 
-    async function cancel(id: string) {
+  // لو التحميل طال، منسيبش المستخدم قاعد على سبينر من غير أي حاجة يعملها
+  useEffect(() => {
+    if (!loading) {
+      setSlow(false)
+      return
+    }
+    const timer = setTimeout(() => setSlow(true), 8000)
+    return () => clearTimeout(timer)
+  }, [loading])
+
+  async function cancel(id: string) {
     if (!window.confirm('متأكد إنك عايز تلغي الطلب ده؟')) return
     setActionError(null)
     setCancelling(id)
@@ -45,20 +56,46 @@ export default function MyShipments({ userId }: { userId: string }) {
     }
   }
 
-
-  if (loading) return <p className="p-6 text-center text-slate-500">جاري تحميل طلباتك…</p>
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-3 p-6 text-center text-slate-500">
+        <p>جاري تحميل طلباتك…</p>
+        {slow && (
+          <>
+            <p className="text-sm text-slate-400">النت بطيء شوية، استنى لحظة…</p>
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              className="rounded-xl border-2 border-emerald-200 px-4 py-2 font-medium text-emerald-700 hover:bg-emerald-50"
+            >
+              جرّب تاني
+            </button>
+          </>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 p-4">
       <h2 className="text-xl font-bold">طلباتي</h2>
 
       {(error || actionError) && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-700">
-          {error ?? actionError}
+        <div className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-3 text-red-700">
+          <p>{error ?? actionError}</p>
+          {error && (
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              className="rounded-xl border-2 border-red-300 bg-white px-4 py-2 font-medium text-red-700"
+            >
+              جرّب تاني
+            </button>
+          )}
         </div>
       )}
 
-      {shipments.length === 0 && (
+      {shipments.length === 0 && !error && (
         <p className="rounded-xl bg-white p-6 text-center text-slate-500">
           لسه معملتش أي طلب. ارجع لتبويب «طلب جديد» وحدد الرحلة على الخريطة.
         </p>
