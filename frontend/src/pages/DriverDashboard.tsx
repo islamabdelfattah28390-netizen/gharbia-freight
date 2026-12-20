@@ -43,6 +43,120 @@ function TripDetails({ s }: { s: Shipment }) {
   )
 }
 
+type PushState = 'loading' | 'unsupported' | 'blocked' | 'off' | 'on'
+
+const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
+  const raw = atob(base64)
+  const bytes = new Uint8Array(raw.length)
+  for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i)
+  return bytes
+}
+
+/** كارت تفعيل الإشعارات — بيظهر للسائق بس لو الإشعارات مش مفعّلة */
+function NotificationsCard({ userId }: { userId: string }) {
+  const [state, setState] = useState<PushState>('loading')
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function check() {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        if (!cancelled) setState('unsupported')
+        return
+      }
+      if (Notification.permission === 'denied') {
+        if (!cancelled) setState('blocked')
+        return
+      }
+      try {
+        const reg = await navigator.serviceWorker.getRegistration()
+        const sub = reg ? await reg.pushManager.getSubscription() : null
+        if (!cancelled) setState(sub && Notification.permission === 'granted' ? 'on' : 'off')
+      } catch {
+        if (!cancelled) setState('off')
+      }
+    }
+
+    void check()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  async function enable() {
+    setNote(null)
+    if (!VAPID_PUBLIC_KEY) {
+      setNote('مفتاح الإشعارات مش متظبط على السيرفر')
+      return
+    }
+    setBusy(true)
+    try {
+      const permission = await Notification.requestPermission()
+      if (permission !== 'granted') {
+        setState(permission === 'denied' ? 'blocked' : 'off')
+        return
+      }
+      const reg = await navigator.serviceWorker.ready
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+      })
+      const json = sub.toJSON()
+      const { error: err } = await supabase.from('push_subscriptions').upsert(
+        {
+          user_id: userId,
+          endpoint: sub.endpoint,
+          p256dh: json.keys?.p256dh ?? '',
+          auth: json.keys?.auth ?? '',
+        },
+        { onConflict: 'endpoint' },
+      )
+      if (err) throw err
+      setState('on')
+      setNote('تمام، هيوصلك إشعار أول ما ينزل طلب مناسب.')
+    } catch (err) {
+      console.error('push subscribe failed:', err)
+      setNote('مش قادر أفعّل الإشعارات، جرّب تاني')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (state === 'loading' || state === 'on' || state === 'unsupported') return null
+
+  if (state === 'blocked') {
+    return (
+      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+        الإشعارات مقفولة من إعدادات المتصفح. افتح إعدادات الموقع من علامة القفل جنب العنوان،
+        وخلي الإشعارات «مسموح»، وبعدها اعمل تحديث للصفحة.
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-2 rounded-2xl border-2 border-emerald-200 bg-emerald-50 p-4">
+      <p className="text-sm text-emerald-900">
+        فعّل الإشعارات عشان تعرف بالطلبات الجديدة أول ما تنزل، من غير ما تسيب الصفحة مفتوحة.
+      </p>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => void enable()}
+        className="w-full rounded-xl bg-emerald-600 p-3 font-bold text-white hover:bg-emerald-700 disabled:bg-slate-300"
+      >
+        {busy ? 'لحظة…' : 'فعّل الإشعارات'}
+      </button>
+      {note && <p className="text-xs text-red-700">{note}</p>}
+    </div>
+  )
+}
+
 export default function DriverDashboard({ profile, onSignOut }: Props) {
   // undefined = لسه بيحمّل | null = مفيش عربية مسجلة
   const [vehicle, setVehicle] = useState<Vehicle | null | undefined>(undefined)
@@ -211,6 +325,8 @@ export default function DriverDashboard({ profile, onSignOut }: Props) {
             <div className="text-xs text-slate-500">بقيمة {num(tripsValue, 0)} جنيه</div>
           </div>
         </div>
+
+        <NotificationsCard userId={profile.id} />
 
         {message && (
           <div
