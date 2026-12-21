@@ -45,7 +45,7 @@ function TripDetails({ s }: { s: Shipment }) {
 
 type PushState = 'loading' | 'unsupported' | 'blocked' | 'off' | 'on'
 
-const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
+const VAPID_PUBLIC_KEY = (import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined)?.trim()
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
