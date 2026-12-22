@@ -1,11 +1,10 @@
-﻿import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Map as MapLibreMap,
   Marker as MapLibreMarker,
   NavigationControl,
   LngLatBounds,
   GeoJSONSource,
-  setRTLTextPlugin,
   setWorkerUrl,
   type MapMouseEvent,
 } from 'maplibre-gl'
@@ -19,16 +18,11 @@ import type { PickTarget, Point } from '../../types/pricing'
 /**
  * ستايل الخريطة: OpenFreeMap — مجاني، بدون مفتاح، ومسموح للاستخدام التجاري.
  * أسماء المدن والقرى بتظهر بلغة المكان نفسه (عربي في مصر).
+ * MapLibre v6 بيدعم تشكيل الحروف العربية والـ RTL مدمج بدون الحاجة لأي بلجن خارجي.
  */
 const MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty'
 
-// بلجن RTL لازم عشان الحروف العربية تتوصل وتتقرأ صح على الخريطة
 setWorkerUrl(maplibreWorkerUrl)
-
-void setRTLTextPlugin(
-  'https://unpkg.com/@mapbox/mapbox-gl-rtl-text@0.3.0/mapbox-gl-rtl-text.js',
-  true,
-)
 
 const [[LAT_MIN, LON_MIN], [LAT_MAX, LON_MAX]] = GHARBIA_BOUNDS
 

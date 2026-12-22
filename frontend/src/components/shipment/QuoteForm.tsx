@@ -45,6 +45,8 @@ export default function QuoteForm({
       <label className="block">
         <span className="mb-2 block font-bold">وزن البضاعة التقريبي (كجم)</span>
         <input
+          id="cargo-weight"
+          name="cargoWeight"
           type="number"
           inputMode="numeric"
           min={1}
@@ -58,6 +60,8 @@ export default function QuoteForm({
 
       <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-slate-200 p-3">
         <input
+          id="needs-loaders"
+          name="needsLoaders"
           type="checkbox"
           checked={needsLoaders}
           onChange={(e) => onLoaders(e.target.checked)}

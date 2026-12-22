@@ -1,4 +1,4 @@
-﻿import { useState } from 'react'
+import { useState } from 'react'
 import { GHARBIA_BOUNDS } from '../../config/gharbia'
 import { NOMINATIM_URL } from '../../config/map'
 import { nominatimFetch, useAreaName } from '../../lib/geocode'
@@ -127,12 +127,15 @@ export default function PointPicker({ pickup, dropoff, target, onTarget, onSetPo
     <div className="space-y-2">
       <div className="flex gap-2">
         <input
+          id="area-search"
+          name="areaSearch"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') void search()
           }}
           placeholder="دوّر على قرية أو منطقة"
+          aria-label="دوّر على قرية أو منطقة"
           className="min-w-0 flex-1 rounded-xl border-2 border-slate-200 p-2.5 text-sm outline-none focus:border-emerald-600"
         />
         <button

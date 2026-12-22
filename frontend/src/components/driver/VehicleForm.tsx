@@ -88,12 +88,20 @@ export default function VehicleForm({ driverId, onCreated }: Props) {
 
       <label className="block">
         <span className="mb-1 block font-bold">رقم اللوحة</span>
-        <input value={plate} onChange={(e) => setPlate(e.target.value)} className={inputClass} />
+        <input
+          id="plate-number"
+          name="plateNumber"
+          value={plate}
+          onChange={(e) => setPlate(e.target.value)}
+          className={inputClass}
+        />
       </label>
 
       <label className="block">
         <span className="mb-1 block font-bold">أقصى حمولة (كجم)</span>
         <input
+          id="max-load"
+          name="maxLoadKg"
           type="number"
           inputMode="numeric"
           min={1}

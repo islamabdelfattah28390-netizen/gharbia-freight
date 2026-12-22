@@ -49,6 +49,8 @@ export default function OrderPanel({ request, quote, quoteReady, onCreated }: Pr
       <label className="block">
         <span className="mb-1 block text-sm text-slate-600">وصف مكان التحميل (القرية / الشارع / علامة مميزة)</span>
         <input
+          id="pickup-address"
+          name="pickupAddress"
           value={pickupAddress}
           onChange={(e) => setPickupAddress(e.target.value)}
           placeholder="مثال: سوق الخضار، شارع البحر، طنطا"
@@ -59,6 +61,8 @@ export default function OrderPanel({ request, quote, quoteReady, onCreated }: Pr
       <label className="block">
         <span className="mb-1 block text-sm text-slate-600">وصف مكان التفريغ</span>
         <input
+          id="dropoff-address"
+          name="dropoffAddress"
           value={dropoffAddress}
           onChange={(e) => setDropoffAddress(e.target.value)}
           placeholder="مثال: مخزن أمام مسجد الرحمن، المحلة"

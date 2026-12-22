@@ -66,6 +66,8 @@ export default function ResetPasswordPage({ onUpdatePassword, onDone, onCancel }
         ) : (
           <form onSubmit={(e) => void submit(e)} className="space-y-3">
             <input
+              id="new-password"
+              name="newPassword"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -75,6 +77,8 @@ export default function ResetPasswordPage({ onUpdatePassword, onDone, onCancel }
               dir="ltr"
             />
             <input
+              id="confirm-password"
+              name="confirmPassword"
               type="password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}

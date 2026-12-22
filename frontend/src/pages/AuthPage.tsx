@@ -155,22 +155,30 @@ export default function AuthPage({
               </div>
 
               <input
+                id="full-name"
+                name="fullName"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="الاسم بالكامل"
+                autoComplete="name"
                 className={inputClass}
               />
               <input
+                id="phone"
+                name="phone"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 inputMode="tel"
                 placeholder="رقم الموبايل (01012345678)"
+                autoComplete="tel"
                 className={inputClass}
               />
             </>
           )}
 
           <input
+            id="email"
+            name="email"
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -182,6 +190,8 @@ export default function AuthPage({
 
           {mode !== 'forgot' && (
             <input
+              id="password"
+              name="password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
