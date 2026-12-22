@@ -21,11 +21,43 @@ function arabicError(message: string): string {
   if (m.includes('invalid login')) return 'الإيميل أو كلمة السر غلط'
   if (m.includes('already registered')) return 'الإيميل ده مسجّل قبل كده'
   if (m.includes('email not confirmed')) return 'لازم تأكد الإيميل الأول من الرسالة اللي وصلتك'
+  if (m.includes('same password') || m.includes('should be different')) {
+    return 'كلمة السر الجديدة لازم تكون مختلفة عن القديمة'
+  }
   if (m.includes('at least')) return 'كلمة السر لازم تكون ٦ حروف أو أرقام على الأقل'
   if (m.includes('rate limit')) return 'محاولات كتير، استنى شوية وجرّب تاني'
   if (m.includes('database error')) return 'رقم الموبايل ده مسجّل قبل كده أو البيانات غير صحيحة'
   if (m.includes('invalid email') || m.includes('valid email')) return 'الإيميل مش مكتوب صح'
+  if (m.includes('expired') || m.includes('session missing') || m.includes('invalid_token')) {
+    return 'الرابط انتهت صلاحيته أو غير صالح، اطلب رابط جديد'
+  }
   return 'حصل خطأ، جرّب تاني'
+}
+
+// قراءة أخطاء الروابط المنتهية (مثل رابط استعادة كلمة السر) من الرابط عند فتح الصفحة
+function readUrlAuthError(): string | null {
+  if (typeof window === 'undefined') return null
+  const hash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : ''
+  const search = window.location.search.startsWith('?') ? window.location.search.slice(1) : ''
+  const params = new URLSearchParams(hash || search)
+  const code = params.get('error_code') || ''
+  const desc = params.get('error_description') || params.get('error') || ''
+  if (!code && !desc) return null
+  window.history.replaceState(null, '', window.location.pathname)
+  if (code === 'otp_expired' || desc.toLowerCase().includes('expired')) {
+    return 'الرابط انتهت صلاحيته أو اتستخدم قبل كده، اطلب رابط جديد'
+  }
+  return 'الرابط غير صالح، اطلب رابط جديد'
+}
+
+function isRecoveryUrl(): boolean {
+  if (typeof window === 'undefined') return false
+  const hash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : ''
+  const search = window.location.search.startsWith('?') ? window.location.search.slice(1) : ''
+  return (
+    new URLSearchParams(hash).get('type') === 'recovery' ||
+    new URLSearchParams(search).get('type') === 'recovery'
+  )
 }
 
 export function useAuth() {
@@ -33,6 +65,8 @@ export function useAuth() {
   const [ready, setReady] = useState(false)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [profileError, setProfileError] = useState<string | null>(null)
+  const [recoveryMode, setRecoveryMode] = useState<boolean>(() => isRecoveryUrl())
+  const [authError, setAuthError] = useState<string | null>(() => readUrlAuthError())
 
   useEffect(() => {
     let cancelled = false
@@ -43,7 +77,15 @@ export function useAuth() {
     })
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, s) => setSession(s))
+    } = supabase.auth.onAuthStateChange((event, s) => {
+      setSession(s)
+      if (event === 'PASSWORD_RECOVERY') {
+        setAuthError(null)
+        setRecoveryMode(true)
+      } else if (event === 'SIGNED_OUT') {
+        setRecoveryMode(false)
+      }
+    })
     return () => {
       cancelled = true
       subscription.unsubscribe()
@@ -99,11 +141,52 @@ export function useAuth() {
     return {}
   }, [])
 
+  const resetPassword = useCallback(async (email: string): Promise<AuthResult> => {
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin,
+    })
+    if (error) return { error: arabicError(error.message) }
+    return {
+      info: 'بعتنالك رابط إعادة تعيين كلمة السر على إيميلك. افتح البريد (وشوف الـ Spam لو مش ظاهر) واضغط على الرابط.',
+    }
+  }, [])
+
+  const updatePassword = useCallback(async (newPassword: string): Promise<AuthResult> => {
+    const { error } = await supabase.auth.updateUser({ password: newPassword })
+    if (error) return { error: arabicError(error.message) }
+    // تنظيف الرابط من أي رموز استعادة بعد النجاح
+    window.history.replaceState(null, '', window.location.pathname)
+    return { info: 'تم تغيير كلمة السر بنجاح' }
+  }, [])
+
+  const exitRecovery = useCallback(() => {
+    setRecoveryMode(false)
+  }, [])
+
+  const clearAuthError = useCallback(() => {
+    setAuthError(null)
+  }, [])
+
   const signOut = useCallback(async () => {
+    setRecoveryMode(false)
     await supabase.auth.signOut()
   }, [])
 
-  const loading = !ready || (!!userId && !profile && !profileError)
+  const loading = !ready || (!!userId && !profile && !profileError && !recoveryMode)
 
-  return { session, profile, profileError, loading, signIn, signUp, signOut }
+  return {
+    session,
+    profile,
+    profileError,
+    loading,
+    recoveryMode,
+    authError,
+    clearAuthError,
+    signIn,
+    signUp,
+    resetPassword,
+    updatePassword,
+    exitRecovery,
+    signOut,
+  }
 }

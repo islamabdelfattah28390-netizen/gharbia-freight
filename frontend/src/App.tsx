@@ -4,6 +4,7 @@ import { useAuth } from './hooks/useAuth'
 import AuthPage from './pages/AuthPage'
 import DriverDashboard from './pages/DriverDashboard'
 import MerchantPage from './pages/MerchantPage'
+import ResetPasswordPage from './pages/ResetPasswordPage'
 
 function Centered({ children }: { children: ReactNode }) {
   return (
@@ -14,15 +15,45 @@ function Centered({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
-  const { session, profile, profileError, loading, signIn, signUp, signOut } = useAuth()
+  const {
+    session,
+    profile,
+    profileError,
+    loading,
+    recoveryMode,
+    authError,
+    clearAuthError,
+    signIn,
+    signUp,
+    resetPassword,
+    updatePassword,
+    exitRecovery,
+    signOut,
+  } = useAuth()
 
   const handleSignOut = () => void signOut()
 
   let screen: ReactNode
   if (loading) {
     screen = <Centered>جاري التحميل...</Centered>
+  } else if (recoveryMode && session) {
+    screen = (
+      <ResetPasswordPage
+        onUpdatePassword={updatePassword}
+        onDone={exitRecovery}
+        onCancel={handleSignOut}
+      />
+    )
   } else if (!session) {
-    screen = <AuthPage onSignIn={signIn} onSignUp={signUp} />
+    screen = (
+      <AuthPage
+        onSignIn={signIn}
+        onSignUp={signUp}
+        onResetPassword={resetPassword}
+        initialError={authError}
+        onClearInitialError={clearAuthError}
+      />
+    )
   } else if (!profile) {
     screen = (
       <Centered>
