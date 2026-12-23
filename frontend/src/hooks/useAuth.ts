@@ -16,17 +16,31 @@ export interface SignUpInput {
   role: UserRole
 }
 
-function arabicError(message: string): string {
+function arabicError(message: string, code?: string): string {
   const m = message.toLowerCase()
-  if (m.includes('invalid login')) return 'الإيميل أو كلمة السر غلط'
-  if (m.includes('already registered')) return 'الإيميل ده مسجّل قبل كده'
-  if (m.includes('email not confirmed')) return 'لازم تأكد الإيميل الأول من الرسالة اللي وصلتك'
-  if (m.includes('same password') || m.includes('should be different')) {
+  const c = (code ?? '').toLowerCase()
+  if (m.includes('invalid login') || c === 'invalid_credentials') return 'الإيميل أو كلمة السر غلط'
+  if (m.includes('already registered') || c === 'user_already_exists' || c === 'email_exists') {
+    return 'الإيميل ده مسجّل قبل كده'
+  }
+  if (m.includes('email not confirmed') || c === 'email_not_confirmed') {
+    return 'لازم تأكد الإيميل الأول من الرسالة اللي وصلتك'
+  }
+  if (m.includes('same password') || m.includes('should be different') || c === 'same_password') {
     return 'كلمة السر الجديدة لازم تكون مختلفة عن القديمة'
   }
-  if (m.includes('at least')) return 'كلمة السر لازم تكون ٦ حروف أو أرقام على الأقل'
-  if (m.includes('rate limit')) return 'محاولات كتير، استنى شوية وجرّب تاني'
-  if (m.includes('database error')) return 'رقم الموبايل ده مسجّل قبل كده أو البيانات غير صحيحة'
+  if (m.includes('at least') || c === 'weak_password') {
+    return 'كلمة السر لازم تكون ٦ حروف أو أرقام على الأقل'
+  }
+  if (m.includes('rate limit') || c.includes('rate_limit')) {
+    return 'محاولات كتير، استنى شوية وجرّب تاني'
+  }
+  if ((m.includes('duplicate') || m.includes('unique') || m.includes('23505')) && m.includes('phone')) {
+    return 'رقم الموبايل ده مسجّل قبل كده بحساب تاني'
+  }
+  if (m.includes('database error')) {
+    return 'حصلت مشكلة في حفظ بيانات الحساب دلوقتي، اتأكد من بياناتك وجرّب تاني. لو المشكلة اتكررت ابعتلنا رسالة.'
+  }
   if (m.includes('invalid email') || m.includes('valid email')) return 'الإيميل مش مكتوب صح'
   if (m.includes('expired') || m.includes('session missing') || m.includes('invalid_token')) {
     return 'الرابط انتهت صلاحيته أو غير صالح، اطلب رابط جديد'
@@ -123,7 +137,11 @@ export function useAuth() {
 
   const signIn = useCallback(async (email: string, password: string): Promise<AuthResult> => {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
-    return error ? { error: arabicError(error.message) } : {}
+    if (error) {
+      console.error('Auth signIn error:', { message: error.message, code: error.code, status: error.status })
+      return { error: arabicError(error.message, error.code) }
+    }
+    return {}
   }, [])
 
   const signUp = useCallback(async (input: SignUpInput): Promise<AuthResult> => {
@@ -134,7 +152,10 @@ export function useAuth() {
         data: { full_name: input.fullName, phone: input.phone, role: input.role },
       },
     })
-    if (error) return { error: arabicError(error.message) }
+    if (error) {
+      console.error('Auth signUp error:', { message: error.message, code: error.code, status: error.status })
+      return { error: arabicError(error.message, error.code) }
+    }
     if (!data.session) {
       return { info: 'تم إنشاء الحساب. افتح بريدك واضغط على رابط التأكيد، وبعدها سجّل دخول.' }
     }
@@ -145,15 +166,21 @@ export function useAuth() {
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: window.location.origin,
     })
-    if (error) return { error: arabicError(error.message) }
+    if (error) {
+      console.error('Auth resetPassword error:', { message: error.message, code: error.code, status: error.status })
+      return { error: arabicError(error.message, error.code) }
+    }
     return {
-      info: 'بعتنالك رابط إعادة تعيين كلمة السر على إيميلك. افتح البريد (وشوف الـ Spam لو مش ظاهر) واضغط على الرابط.',
+      info: 'لو الإيميل ده مسجّل عندنا، هيوصلك رابط إعادة تعيين كلمة السر (وشوف الـ Spam لو مش ظاهر).',
     }
   }, [])
 
   const updatePassword = useCallback(async (newPassword: string): Promise<AuthResult> => {
     const { error } = await supabase.auth.updateUser({ password: newPassword })
-    if (error) return { error: arabicError(error.message) }
+    if (error) {
+      console.error('Auth updatePassword error:', { message: error.message, code: error.code, status: error.status })
+      return { error: arabicError(error.message, error.code) }
+    }
     // تنظيف الرابط من أي رموز استعادة بعد النجاح
     window.history.replaceState(null, '', window.location.pathname)
     return { info: 'تم تغيير كلمة السر بنجاح' }

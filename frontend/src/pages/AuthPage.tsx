@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import type { AuthResult, SignUpInput } from '../hooks/useAuth'
+import { normalizeEgyptPhone, validateEgyptPhone } from '../lib/format'
 import type { UserRole } from '../types/db'
 
-const PHONE_RE = /^01[0125]\d{8}$/
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const inputClass =
@@ -28,6 +28,7 @@ export default function AuthPage({
   const [role, setRole] = useState<UserRole>('merchant')
   const [fullName, setFullName] = useState('')
   const [phone, setPhone] = useState('')
+  const [phoneConfirm, setPhoneConfirm] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -60,13 +61,19 @@ export default function AuthPage({
       return
     }
 
+    const normalizedPhone = normalizeEgyptPhone(phone)
     if (mode === 'signup') {
       if (fullName.trim().length < 3) {
         setError('اكتب اسمك بالكامل')
         return
       }
-      if (!PHONE_RE.test(phone.trim())) {
-        setError('رقم الموبايل لازم يكون رقم مصري صحيح (مثال: 01012345678)')
+      const phoneError = validateEgyptPhone(normalizedPhone)
+      if (phoneError) {
+        setError(phoneError)
+        return
+      }
+      if (normalizedPhone !== normalizeEgyptPhone(phoneConfirm)) {
+        setError('رقمين الموبايل مش متطابقين — راجع الرقم كويس')
         return
       }
     }
@@ -81,7 +88,7 @@ export default function AuthPage({
         ? await onSignIn(email.trim(), password)
         : await onSignUp({
             fullName: fullName.trim(),
-            phone: phone.trim(),
+            phone: normalizedPhone,
             email: email.trim(),
             password,
             role,
@@ -163,16 +170,33 @@ export default function AuthPage({
                 autoComplete="name"
                 className={inputClass}
               />
-              <input
-                id="phone"
-                name="phone"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                inputMode="tel"
-                placeholder="رقم الموبايل (01012345678)"
-                autoComplete="tel"
-                className={inputClass}
-              />
+              <div className="space-y-2">
+                <input
+                  id="phone"
+                  name="phone"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  inputMode="tel"
+                  placeholder="رقم الموبايل (01012345678)"
+                  autoComplete="tel"
+                  className={inputClass}
+                  dir="ltr"
+                />
+                <input
+                  id="phone-confirm"
+                  name="phoneConfirm"
+                  value={phoneConfirm}
+                  onChange={(e) => setPhoneConfirm(e.target.value)}
+                  inputMode="tel"
+                  placeholder="أكّد رقم الموبايل"
+                  autoComplete="off"
+                  className={inputClass}
+                  dir="ltr"
+                />
+                <p className="text-xs text-slate-500">
+                  الرقم ده هو الوسيلة الوحيدة للتواصل بين التاجر والسائق — تأكد إنه شغّال وعليه واتساب.
+                </p>
+              </div>
             </>
           )}
 

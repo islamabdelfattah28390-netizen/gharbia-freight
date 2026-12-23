@@ -1,7 +1,15 @@
 import type { VehicleType } from './pricing'
 
 export type UserRole = 'merchant' | 'driver'
-export type ShipmentStatus = 'pending' | 'accepted' | 'in_transit' | 'completed' | 'cancelled'
+export type ShipmentStatus =
+  | 'pending'
+  | 'accepted'
+  | 'in_transit'
+  | 'awaiting_confirmation'
+  | 'completed'
+  | 'disputed'
+  | 'cancelled'
+  | 'expired'
 
 export interface Profile {
   id: string
@@ -37,6 +45,11 @@ export interface Shipment {
   suggested_price: number | null
   status: ShipmentStatus
   created_at: string
+  expires_at?: string | null
+  driver_delivered_at?: string | null
+  merchant_confirmed_at?: string | null
+  disputed_at?: string | null
+  dispute_reason?: string | null
 }
 
 export interface Wallet {

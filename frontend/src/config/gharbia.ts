@@ -12,6 +12,9 @@ export function inGharbia(lat: number, lon: number): boolean {
   return lat >= latMin && lat <= latMax && lon >= lonMin && lon <= lonMax
 }
 
+export const SHIPMENT_TTL_HOURS = 2
+export const SHIPMENT_TTL_MS = SHIPMENT_TTL_HOURS * 60 * 60 * 1000
+
 export const VEHICLES: { type: VehicleType; label: string; hint: string }[] = [
   { type: 'tricycle', label: 'تروسيكل', hint: 'حمولة حتى ٥٠٠ كجم' },
   { type: 'quarter_truck', label: 'ربع نقل / دبابه', hint: 'حمولة حتى ١٫٥ طن' },

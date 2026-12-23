@@ -1,11 +1,20 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import AppHeader from '../components/layout/AppHeader'
 import VehicleForm from '../components/driver/VehicleForm'
 import WalletCard from '../components/driver/WalletCard'
 import StatusBadge from '../components/shipment/StatusBadge'
+import { SHIPMENT_TTL_MS } from '../config/gharbia'
 import { useShipments } from '../hooks/useShipments'
 import { useWallet } from '../hooks/useWallet'
-import { VEHICLE_LABEL, num, osmLink, timeAgo } from '../lib/format'
+import {
+  VEHICLE_LABEL,
+  expiryCountdown,
+  isShipmentExpired,
+  num,
+  osmLink,
+  timeAgo,
+  whatsappLink,
+} from '../lib/format'
 import { supabase } from '../lib/supabase'
 import type { Profile, Shipment, Vehicle } from '../types/db'
 
@@ -172,6 +181,12 @@ export default function DriverDashboard({ profile, onSignOut }: Props) {
   } = useWallet(profile.id)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [message, setMessage] = useState<Message | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000)
+    return () => clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -192,12 +207,16 @@ export default function DriverDashboard({ profile, onSignOut }: Props) {
 
   const mine = shipments.filter((s) => s.driver_id === profile.id)
   const active = mine.find((s) => s.status === 'accepted' || s.status === 'in_transit')
+  const waitingTrips = mine.filter(
+    (s) => s.status === 'awaiting_confirmation' || s.status === 'disputed',
+  )
   const completed = mine.filter((s) => s.status === 'completed')
   const tripsValue = completed.reduce((sum, s) => sum + (s.suggested_price ?? 0), 0)
   const available = vehicle
     ? shipments.filter(
         (s) =>
           s.status === 'pending' &&
+          !isShipmentExpired(s, now) &&
           s.vehicle_type === vehicle.vehicle_type &&
           (!s.cargo_weight_kg || s.cargo_weight_kg <= vehicle.max_load_kg),
       )
@@ -209,30 +228,37 @@ export default function DriverDashboard({ profile, onSignOut }: Props) {
       setMessage({ type: 'error', text: 'رصيدك وصل للحد الأدنى، اشحن محفظتك علشان تقبل طلبات جديدة' })
       return
     }
+    if (isShipmentExpired(s)) {
+      setMessage({ type: 'error', text: 'الطلب ده انتهت صلاحيته' })
+      await refresh()
+      return
+    }
     setBusyId(s.id)
     setMessage(null)
+    const minCreatedAt = new Date(Date.now() - SHIPMENT_TTL_MS).toISOString()
     const { data, error: err } = await supabase
       .from('shipments')
       .update({ status: 'accepted', driver_id: profile.id, vehicle_id: vehicle.id })
       .eq('id', s.id)
       .eq('status', 'pending')
       .is('driver_id', null)
+      .gte('created_at', minCreatedAt)
       .select('id')
 
     if (err) setMessage({ type: 'error', text: err.message })
     else if (!data || data.length === 0)
-      setMessage({ type: 'error', text: 'الطلب ده اتقبل من سائق تاني أو التاجر لغاه' })
+      setMessage({ type: 'error', text: 'الطلب ده انتهت صلاحيته أو اتقبل من سائق تاني أو التاجر لغاه' })
     else setMessage({ type: 'ok', text: 'تم قبول الطلب ✓ تواصل مع التاجر وابدأ الرحلة' })
 
     setBusyId(null)
     await refresh()
   }
 
-  async function advance(s: Shipment, next: 'in_transit' | 'completed') {
+  async function advance(s: Shipment, next: 'in_transit' | 'awaiting_confirmation') {
     if (
-      next === 'completed' &&
+      next === 'awaiting_confirmation' &&
       !window.confirm(
-        `متأكد إنك سلّمت الشحنة؟ هتتخصم عمولة التطبيق (${num(settings.commissionRate * 100, 0)}٪) من محفظتك فورًا`,
+        `متأكد إنك سلّمت الشحنة؟ هيوصل للتاجر إشعار لتأكيد الاستلام، وعمولة التطبيق (${num(settings.commissionRate * 100, 0)}٪) هتتخصم بعد تأكيده (أو تلقائياً بعد ٢٤ ساعة لو مفيش اعتراض).`,
       )
     )
       return
@@ -246,13 +272,21 @@ export default function DriverDashboard({ profile, onSignOut }: Props) {
       .eq('status', s.status)
       .select('id')
 
-    if (err) setMessage({ type: 'error', text: err.message })
-    else if (!data || data.length === 0)
+    if (err) {
+      console.error('Advance shipment error:', err)
+      setMessage({
+        type: 'error',
+        text:
+          err.code === '23514'
+            ? 'لازم تحديث إعدادات قاعدة البيانات الأول لتفعيل تأكيد التسليم'
+            : err.message,
+      })
+    } else if (!data || data.length === 0)
       setMessage({ type: 'error', text: 'مقدرناش نحدّث الحالة، جرّب تاني' })
-    else if (next === 'completed')
+    else if (next === 'awaiting_confirmation')
       setMessage({
         type: 'ok',
-        text: `تم تسليم الشحنة ✓ اتخصمت عمولة التطبيق (${num(settings.commissionRate * 100, 0)}٪) من محفظتك`,
+        text: 'تم تسجيل التسليم ✓ في انتظار تأكيد التاجر لاستكمال الرحلة وخصم العمولة',
       })
 
     setBusyId(null)
@@ -358,14 +392,24 @@ export default function DriverDashboard({ profile, onSignOut }: Props) {
               <TripDetails s={active} />
 
               {merchant && (
-                <div className="flex items-center justify-between rounded-xl bg-sky-50 p-3 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-sky-50 p-3 text-sm">
                   <span>
                     التاجر: <b>{merchant.full_name}</b>
                   </span>
                   {merchant.phone && (
-                    <a href={`tel:${merchant.phone}`} className="font-bold text-sky-700 underline">
-                      {merchant.phone}
-                    </a>
+                    <div className="flex items-center gap-3">
+                      <a href={`tel:${merchant.phone}`} className="font-bold text-sky-700 underline">
+                        {merchant.phone}
+                      </a>
+                      <a
+                        href={whatsappLink(merchant.phone, 'أهلاً، أنا سائق نقلة الذكي بخصوص طلب الشحنة.')}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-emerald-700"
+                      >
+                        واتساب
+                      </a>
+                    </div>
                   )}
                 </div>
               )}
@@ -373,12 +417,78 @@ export default function DriverDashboard({ profile, onSignOut }: Props) {
               <button
                 type="button"
                 disabled={busyId === active.id}
-                onClick={() => void advance(active, active.status === 'accepted' ? 'in_transit' : 'completed')}
+                onClick={() =>
+                  void advance(active, active.status === 'accepted' ? 'in_transit' : 'awaiting_confirmation')
+                }
                 className="w-full rounded-xl bg-indigo-600 p-3.5 text-lg font-bold text-white hover:bg-indigo-700 disabled:bg-slate-300"
               >
-                {active.status === 'accepted' ? 'ابدأ الرحلة (تم التحميل)' : 'تم التسليم'}
+                {active.status === 'accepted'
+                  ? 'ابدأ الرحلة (تم التحميل)'
+                  : 'تم التسليم (بانتظار تأكيد التاجر)'}
               </button>
             </div>
+          </section>
+        )}
+
+        {/* رحلات بانتظار تأكيد التاجر أو المراجعة */}
+        {waitingTrips.length > 0 && (
+          <section className="space-y-3">
+            <h2 className="text-lg font-bold">رحلات بانتظار التأكيد / المراجعة</h2>
+            {waitingTrips.map((s) => {
+              const m = people[s.merchant_id]
+              const disputed = s.status === 'disputed'
+              return (
+                <div
+                  key={s.id}
+                  className={`space-y-3 rounded-2xl border-2 bg-white p-4 shadow-sm ${
+                    disputed ? 'border-red-300' : 'border-purple-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <StatusBadge status={s.status} />
+                    <span className="text-lg font-bold text-emerald-700">
+                      {num(s.suggested_price ?? 0, 0)} جنيه
+                    </span>
+                  </div>
+
+                  <TripDetails s={s} />
+
+                  {disputed ? (
+                    <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                      <p className="font-bold">التاجر سجّل اعتراض على التسليم</p>
+                      {s.dispute_reason && <p className="mt-1">السبب: {s.dispute_reason}</p>}
+                      <p className="mt-1 text-xs">لم تُخصم عمولة على الرحلة حتى مراجعة الإدارة.</p>
+                    </div>
+                  ) : (
+                    <p className="rounded-xl border border-purple-200 bg-purple-50 p-3 text-sm text-purple-900">
+                      تم تسجيل التسليم من جهتك — بلّغ التاجر يأكد الاستلام من تطبيقه عشان تتقفل الرحلة.
+                      لو مردّش خلال ٢٤ ساعة هتتأكد تلقائياً.
+                    </p>
+                  )}
+
+                  {m?.phone && (
+                    <div className="flex items-center justify-between rounded-xl bg-sky-50 p-2.5 text-sm">
+                      <span>
+                        التاجر: <b>{m.full_name}</b>
+                      </span>
+                      <div className="flex items-center gap-3">
+                        <a href={`tel:${m.phone}`} className="font-bold text-sky-700 underline">
+                          {m.phone}
+                        </a>
+                        <a
+                          href={whatsappLink(m.phone, 'أهلاً، تم تسليم الشحنة — برجاء تأكيد الاستلام من تطبيق نقلة الذكي.')}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-emerald-700"
+                        >
+                          واتساب
+                        </a>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
           </section>
         )}
 
@@ -401,8 +511,13 @@ export default function DriverDashboard({ profile, onSignOut }: Props) {
 
           {available.map((s) => (
             <div key={s.id} className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-500">{timeAgo(s.created_at)}</span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="text-slate-500">{timeAgo(s.created_at)}</span>
+                  <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800">
+                    {expiryCountdown(s, now)}
+                  </span>
+                </div>
                 <span className="text-xl font-bold text-emerald-700">
                   {num(s.suggested_price ?? 0, 0)} جنيه
                 </span>
