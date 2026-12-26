@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { ApiError, parseShipmentWithAI, type ParsedShipmentAI } from '../../lib/api'
+import { ApiError, type ParsedShipmentAI } from '../../lib/api'
 import { VEHICLE_LABEL, num } from '../../lib/format'
 import { searchAreaPoint } from '../../lib/geocode'
+import { supabase } from '../../lib/supabase'
 import type { Point } from '../../types/pricing'
 
 interface SpeechRecognitionAlternativeLike {
@@ -145,7 +146,19 @@ export default function AiOrderAssistant({ onApply }: Props) {
     setStep('parsing')
 
     try {
-      const parsed = await parseShipmentWithAI(trimmed)
+      const { data, error: fnError } = await supabase.functions.invoke('parse-order', {
+        body: { text: trimmed },
+      })
+
+      if (fnError) {
+        throw new ApiError(fnError.message || 'مقدرتش أفهم الرسالة دلوقتي، جرّب تاني أو املأ الطلب يدوياً')
+      }
+
+      if (data && typeof data === 'object' && 'error' in data && typeof data.error === 'string') {
+        throw new ApiError(data.error)
+      }
+
+      const parsed = data as ParsedShipmentAI
 
       setStep('geocoding')
       const unmatchedAreas: string[] = []
