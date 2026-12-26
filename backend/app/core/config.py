@@ -11,6 +11,9 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
     # أقصى زيادة في السعر لو الحمولة كاملة (0.20 = +20%)
     load_factor_max: float = 0.20
+    # إعدادات الذكاء الاصطناعي (Gemini) لاستخراج بيانات الطلب من كلام التاجر
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.5-flash-lite"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

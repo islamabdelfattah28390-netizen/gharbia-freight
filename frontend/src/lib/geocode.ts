@@ -1,9 +1,14 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { GHARBIA_BOUNDS } from '../config/gharbia'
 import { NOMINATIM_URL } from '../config/map'
 import type { Point } from '../types/pricing'
 
 const cache = new Map<string, string>()
+const searchCache = new Map<string, { point: Point; displayName: string }>()
 let chain: Promise<void> = Promise.resolve()
+
+const [[latMin, lonMin], [latMax, lonMax]] = GHARBIA_BOUNDS
+const VIEWBOX = `${lonMin},${latMax},${lonMax},${latMin}`
 
 /** طلب واحد كل ١٫١ ثانية، حسب سياسة استخدام Nominatim */
 export function nominatimFetch(url: string): Promise<Response> {
@@ -79,4 +84,59 @@ export function useAreaName(point: Point | null): { name: string | null; loading
   }, [point])
 
   return { name, loading }
+}
+
+function buildSearchCandidates(raw: string): string[] {
+  const normalized = raw.replace(/[،,]/g, ' ').replace(/\s+/g, ' ').trim()
+  if (!normalized) return []
+
+  const candidates = [normalized]
+  // لو التاجر قال مثلاً "ميت حبيش، طنطا"، نجرب كل جزء لوحده لو البحث الكامل مرجعش نتيجة
+  const parts = raw
+    .split(/[،,]/)
+    .map((p) => p.trim())
+    .filter((p) => p.length >= 2)
+  for (const part of parts) {
+    if (!candidates.includes(part)) candidates.push(part)
+  }
+
+  const words = normalized.split(' ').filter((w) => w.length >= 2)
+  if (words.length >= 3) {
+    const firstTwo = words.slice(0, 2).join(' ')
+    const lastWord = words[words.length - 1]
+    if (!candidates.includes(firstTwo)) candidates.push(firstTwo)
+    if (!candidates.includes(lastWord)) candidates.push(lastWord)
+  }
+  return candidates
+}
+
+/** البحث عن منطقة أو قرية داخل نطاق محافظة الغربية باستخدام Nominatim */
+export async function searchAreaPoint(
+  query: string,
+): Promise<{ point: Point; displayName: string } | null> {
+  const base = NOMINATIM_URL.replace('/reverse', '/search')
+  const candidates = buildSearchCandidates(query)
+
+  for (const term of candidates) {
+    const key = term.toLowerCase()
+    const cached = searchCache.get(key)
+    if (cached) return cached
+
+    const url = `${base}?format=jsonv2&q=${encodeURIComponent(
+      term,
+    )}&countrycodes=eg&viewbox=${VIEWBOX}&bounded=1&limit=1&accept-language=ar`
+    const res = await nominatimFetch(url)
+    if (!res.ok) continue
+
+    const list = (await res.json()) as { lat: string; lon: string; display_name: string }[]
+    if (list.length > 0) {
+      const hit = {
+        point: { lat: Number(list[0].lat), lon: Number(list[0].lon) },
+        displayName: list[0].display_name,
+      }
+      searchCache.set(key, hit)
+      return hit
+    }
+  }
+  return null
 }

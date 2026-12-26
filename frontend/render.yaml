@@ -21,3 +21,5 @@ services:
         value: https://router.project-osrm.org
       - key: LOAD_FACTOR_MAX
         value: "0.20"
+      - key: GEMINI_API_KEY
+        sync: false            # سري: مفتاح Gemini للطلب بالكتابة/الصوت

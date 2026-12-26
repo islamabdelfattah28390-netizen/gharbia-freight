@@ -71,6 +71,62 @@ export interface ShipmentCreated {
   suggested_price: number
 }
 
+export interface ParsedShipmentAI {
+  pickup_area: string | null
+  dropoff_area: string | null
+  pickup_address: string | null
+  dropoff_address: string | null
+  vehicle_type: VehicleType | null
+  cargo_weight_kg: number | null
+  needs_loaders: boolean
+  summary_ar: string
+}
+
+const API_BASE_URL = ((import.meta.env.VITE_API_URL as string | undefined) ?? '')
+  .trim()
+  .replace(/\/+$/, '')
+
+/** إرسال جملة التاجر للباك-إند لتحليلها عبر Gemini واستخراج بيانات الشحنة */
+export async function parseShipmentWithAI(text: string): Promise<ParsedShipmentAI> {
+  if (!API_BASE_URL) {
+    throw new ApiError('ميزة الذكاء الاصطناعي لسه مش مربوطة بسيرفر التحليل')
+  }
+
+  const { data: sessionData } = await supabase.auth.getSession()
+  const token = sessionData.session?.access_token
+  if (!token) {
+    throw new ApiError('لازم تسجّل دخول الأول')
+  }
+
+  let res: Response
+  try {
+    res = await fetch(`${API_BASE_URL}/api/ai/parse-shipment`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ text: text.trim() }),
+    })
+  } catch {
+    throw new ApiError('سيرفر الذكاء الاصطناعي مش متاح دلوقتي، جرّب تملأ الطلب يدوياً أو حاول بعد لحظة')
+  }
+
+  if (!res.ok) {
+    let detail = ''
+    try {
+      const json = (await res.json()) as { detail?: string }
+      if (typeof json.detail === 'string') detail = json.detail
+    } catch {
+      // تجاهل خطأ قراءة الرد
+    }
+    if (res.status === 401) throw new ApiError('الجلسة منتهية، سجّل دخول تاني وجرّب')
+    throw new ApiError(detail || 'مقدرتش أفهم الرسالة دلوقتي، جرّب تاني أو املأ الطلب يدوياً')
+  }
+
+  return (await res.json()) as ParsedShipmentAI
+}
+
 export async function createShipment(body: CreateShipmentBody): Promise<ShipmentCreated> {
   let distance_km = body.distance_km
   let suggested_price = body.suggested_price

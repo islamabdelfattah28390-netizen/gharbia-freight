@@ -6,15 +6,26 @@ interface Props {
   request: QuoteRequest | null
   quote: QuoteResponse | null
   quoteReady: boolean
+  pickupAddress: string
+  dropoffAddress: string
+  onPickupAddress: (value: string) => void
+  onDropoffAddress: (value: string) => void
   onCreated: () => void
 }
 
 const inputClass =
   'w-full rounded-xl border-2 border-slate-200 p-3 outline-none focus:border-emerald-600'
 
-export default function OrderPanel({ request, quote, quoteReady, onCreated }: Props) {
-  const [pickupAddress, setPickupAddress] = useState('')
-  const [dropoffAddress, setDropoffAddress] = useState('')
+export default function OrderPanel({
+  request,
+  quote,
+  quoteReady,
+  pickupAddress,
+  dropoffAddress,
+  onPickupAddress,
+  onDropoffAddress,
+  onCreated,
+}: Props) {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -52,7 +63,7 @@ export default function OrderPanel({ request, quote, quoteReady, onCreated }: Pr
           id="pickup-address"
           name="pickupAddress"
           value={pickupAddress}
-          onChange={(e) => setPickupAddress(e.target.value)}
+          onChange={(e) => onPickupAddress(e.target.value)}
           placeholder="مثال: سوق الخضار، شارع البحر، طنطا"
           className={inputClass}
         />
@@ -64,7 +75,7 @@ export default function OrderPanel({ request, quote, quoteReady, onCreated }: Pr
           id="dropoff-address"
           name="dropoffAddress"
           value={dropoffAddress}
-          onChange={(e) => setDropoffAddress(e.target.value)}
+          onChange={(e) => onDropoffAddress(e.target.value)}
           placeholder="مثال: مخزن أمام مسجد الرحمن، المحلة"
           className={inputClass}
         />

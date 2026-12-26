@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react'
 import AppHeader from '../components/layout/AppHeader'
 import GharbiaMap from '../components/map/GharbiaMap'
+import AiOrderAssistant, { type AiFilledOrder } from '../components/shipment/AiOrderAssistant'
 import MyShipments from '../components/shipment/MyShipments'
 import OrderPanel from '../components/shipment/OrderPanel'
 import PointPicker from '../components/shipment/PointPicker'
@@ -25,6 +26,8 @@ export default function MerchantPage({ profile, onSignOut }: Props) {
   const [vehicle, setVehicle] = useState<VehicleType>('quarter_truck')
   const [weight, setWeight] = useState('')
   const [needsLoaders, setNeedsLoaders] = useState(false)
+  const [pickupAddress, setPickupAddress] = useState('')
+  const [dropoffAddress, setDropoffAddress] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
 
   function handlePick(p: Point) {
@@ -52,10 +55,30 @@ export default function MerchantPage({ profile, onSignOut }: Props) {
     else setDropoff(p)
   }
 
+  function handleAiApply({ parsed, pickupPoint, dropoffPoint }: AiFilledOrder) {
+    setNotice(null)
+    if (pickupPoint && inGharbia(pickupPoint.lat, pickupPoint.lon)) {
+      setPickup(pickupPoint)
+    }
+    if (dropoffPoint && inGharbia(dropoffPoint.lat, dropoffPoint.lon)) {
+      setDropoff(dropoffPoint)
+    }
+    if (!pickupPoint) setTarget('pickup')
+    else if (!dropoffPoint) setTarget('dropoff')
+
+    if (parsed.vehicle_type) setVehicle(parsed.vehicle_type)
+    if (parsed.cargo_weight_kg) setWeight(String(parsed.cargo_weight_kg))
+    setNeedsLoaders(parsed.needs_loaders)
+    if (parsed.pickup_address) setPickupAddress(parsed.pickup_address)
+    if (parsed.dropoff_address) setDropoffAddress(parsed.dropoff_address)
+  }
+
   function reset() {
     setPickup(null)
     setDropoff(null)
     setTarget('pickup')
+    setPickupAddress('')
+    setDropoffAddress('')
     setNotice(null)
   }
 
@@ -104,6 +127,8 @@ export default function MerchantPage({ profile, onSignOut }: Props) {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-[420px_1fr]">
           <aside className="order-2 space-y-5 overflow-y-auto bg-white p-5 lg:order-1 lg:h-[calc(100vh-3.5rem)]">
+            <AiOrderAssistant onApply={handleAiApply} />
+
             {notice && (
               <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-800">
                 {notice}
@@ -129,7 +154,16 @@ export default function MerchantPage({ profile, onSignOut }: Props) {
 
             <PriceCard hasPoints={!!request} loading={loading} error={error} data={data} />
 
-            <OrderPanel request={request} quote={data} quoteReady={quoteReady} onCreated={handleCreated} />
+            <OrderPanel
+              request={request}
+              quote={data}
+              quoteReady={quoteReady}
+              pickupAddress={pickupAddress}
+              dropoffAddress={dropoffAddress}
+              onPickupAddress={setPickupAddress}
+              onDropoffAddress={setDropoffAddress}
+              onCreated={handleCreated}
+            />
 
             {(pickup || dropoff) && (
               <button

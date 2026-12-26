@@ -2,7 +2,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routes import pricing, shipments
+from app.api.routes import ai, pricing, shipments
 from app.core.config import settings
 from app.services.osrm import RoutingError
 
@@ -35,3 +35,4 @@ async def health():
 
 app.include_router(pricing.router)
 app.include_router(shipments.router)
+app.include_router(ai.router)
