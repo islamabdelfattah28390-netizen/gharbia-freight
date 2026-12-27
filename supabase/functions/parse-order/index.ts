@@ -1,12 +1,10 @@
-import { GoogleGenAI, Type, Schema } from "npm:@google/genai@0.1.1";
-
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const _SYSTEM_INSTRUCTIONS = `أنت مساعد ذكي لتطبيق «نقلة الذكي» لنقل البضائع داخل محافظة الغربية (مصر) فقط.
+const SYSTEM_INSTRUCTIONS = `أنت مساعد ذكي لتطبيق «نقلة الذكي» لنقل البضائع داخل محافظة الغربية (مصر) فقط.
 مراكز محافظة الغربية الرئيسية: طنطا، المحلة الكبرى، كفر الزيات، زفتى، السنطة، قطور، بسيون، سمنود.
 
 استخرج بيانات الشحنة من رسالة التاجر بالعامية المصرية بدقة والتزم بالقواعد التالية:
@@ -23,17 +21,21 @@ const _SYSTEM_INSTRUCTIONS = `أنت مساعد ذكي لتطبيق «نقلة �
 - needs_loaders: true لو طلب عمال تحميل أو تفريغ أو تنزيل أو شيالين، وإلا false.
 - summary_ar: جملة قصيرة وودودة بالعامية المصرية تلخص اللي فهمته من الطلب (سطر واحد).`;
 
-const shipmentSchema: Schema = {
-  type: Type.OBJECT,
+const SHIPMENT_SCHEMA = {
+  type: "OBJECT",
   properties: {
-    pickup_area: { type: Type.STRING, nullable: true },
-    dropoff_area: { type: Type.STRING, nullable: true },
-    pickup_address: { type: Type.STRING, nullable: true },
-    dropoff_address: { type: Type.STRING, nullable: true },
-    vehicle_type: { type: Type.STRING, nullable: true, description: "tricycle | quarter_truck | jumbo" },
-    cargo_weight_kg: { type: Type.INTEGER, nullable: true },
-    needs_loaders: { type: Type.BOOLEAN },
-    summary_ar: { type: Type.STRING },
+    pickup_area: { type: "STRING", nullable: true },
+    dropoff_area: { type: "STRING", nullable: true },
+    pickup_address: { type: "STRING", nullable: true },
+    dropoff_address: { type: "STRING", nullable: true },
+    vehicle_type: {
+      type: "STRING",
+      nullable: true,
+      description: "tricycle | quarter_truck | jumbo",
+    },
+    cargo_weight_kg: { type: "INTEGER", nullable: true },
+    needs_loaders: { type: "BOOLEAN" },
+    summary_ar: { type: "STRING" },
   },
   required: ["needs_loaders", "summary_ar"],
 };
@@ -53,10 +55,17 @@ function normalizeVehicle(raw: string | null | undefined, weightKg: number | nul
   return null;
 }
 
-function cleanText(value: string | null | undefined): string | null {
-  if (!value) return null;
+function cleanText(value: unknown): string | null {
+  if (typeof value !== "string") return null;
   const cleaned = value.trim();
   return cleaned ? cleaned : null;
+}
+
+function jsonResponse(payload: Record<string, unknown>, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
 }
 
 Deno.serve(async (req) => {
@@ -66,60 +75,99 @@ Deno.serve(async (req) => {
 
   try {
     if (req.method !== "POST") {
-      return new Response(JSON.stringify({ error: "Method not allowed" }), {
-        status: 405,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ error: "Method not allowed" }, 405);
     }
 
-    const apiKey = Deno.env.get("GEMINI_API_KEY");
+    const apiKey = Deno.env.get("GEMINI_API_KEY")?.trim();
     if (!apiKey) {
-      return new Response(JSON.stringify({ error: "خدمة الذكاء الاصطناعي غير متوفرة (مفتاح API غير موجود)" }), {
-        status: 503,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse(
+        { error: "خدمة الذكاء الاصطناعي غير متوفرة (مفتاح GEMINI_API_KEY غير مضبوط)" },
+        503,
+      );
     }
 
     const body = await req.json().catch(() => ({}));
-    const text = typeof body.text === "string" ? body.text.trim() : "";
+    const text = typeof body?.text === "string" ? body.text.trim() : "";
 
-    if (!text || text.length < 3) {
-      return new Response(JSON.stringify({ error: "الرجاء كتابة تفاصيل الطلب بشكل واضح" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    if (text.length < 3) {
+      return jsonResponse({ error: "الرجاء كتابة تفاصيل الطلب بشكل واضح" }, 400);
     }
 
-    const ai = new GoogleGenAI({ apiKey });
-    const prompt = `${_SYSTEM_INSTRUCTIONS}\n\nرسالة التاجر:\n"${text}"`;
+    // استدعاء Gemini REST API مباشرةً بدون حزم npm لتفادي مشاكل توافق Deno
+    const model = Deno.env.get("GEMINI_MODEL")?.trim() || "gemini-3.5-flash-lite";
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model,
+    )}:generateContent`;
 
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash-lite",
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: shipmentSchema,
-        temperature: 0.1,
+    const geminiRes = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
       },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [{ text: `${SYSTEM_INSTRUCTIONS}\n\nرسالة التاجر:\n"${text}"` }],
+          },
+        ],
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseSchema: SHIPMENT_SCHEMA,
+          temperature: 0.1,
+        },
+      }),
     });
 
-    const rawText = response.text || "{}";
-    let parsed: any;
+    if (!geminiRes.ok) {
+      const errBody = await geminiRes.text();
+      console.error("Gemini API error:", geminiRes.status, errBody);
+
+      if (geminiRes.status === 429) {
+        return jsonResponse({ error: "عدد الطلبات زاد دلوقتي، استنى دقيقة وجرّب تاني" }, 429);
+      }
+      if (geminiRes.status === 401 || geminiRes.status === 403) {
+        return jsonResponse({ error: "مفتاح الذكاء الاصطناعي غير صالح أو مرفوض" }, 502);
+      }
+      if (geminiRes.status === 404) {
+        return jsonResponse({ error: `موديل الذكاء الاصطناعي (${model}) غير متاح حالياً` }, 502);
+      }
+      return jsonResponse(
+        { error: "مقدرتش أفهم الرسالة دلوقتي، جرّب تكتبها بشكل أوضح أو املأ الطلب يدوياً" },
+        502,
+      );
+    }
+
+    const geminiJson = await geminiRes.json();
+    const rawText: string =
+      geminiJson?.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}";
+
+    let parsed: Record<string, unknown> = {};
     try {
       parsed = JSON.parse(rawText);
     } catch {
-      parsed = {};
+      console.error("Gemini invalid JSON:", rawText);
+      return jsonResponse(
+        { error: "مقدرتش أفهم الرسالة دلوقتي، جرّب تكتبها بشكل أوضح أو املأ الطلب يدوياً" },
+        502,
+      );
     }
 
-    const weight = typeof parsed.cargo_weight_kg === "number" && parsed.cargo_weight_kg > 0 ? parsed.cargo_weight_kg : null;
-    const vehicle = normalizeVehicle(parsed.vehicle_type, weight);
+    const weight =
+      typeof parsed.cargo_weight_kg === "number" && parsed.cargo_weight_kg > 0
+        ? Math.round(parsed.cargo_weight_kg)
+        : null;
+    const vehicle = normalizeVehicle(
+      typeof parsed.vehicle_type === "string" ? parsed.vehicle_type : null,
+      weight,
+    );
     const pickup_area = cleanText(parsed.pickup_area);
     const dropoff_area = cleanText(parsed.dropoff_area);
     const pickup_address = cleanText(parsed.pickup_address) || pickup_area;
     const dropoff_address = cleanText(parsed.dropoff_address) || dropoff_area;
     const summary = cleanText(parsed.summary_ar) || "تم استخراج بيانات الطلب بنجاح";
 
-    const result = {
+    return jsonResponse({
       pickup_area,
       dropoff_area,
       pickup_address,
@@ -128,24 +176,12 @@ Deno.serve(async (req) => {
       cargo_weight_kg: weight,
       needs_loaders: Boolean(parsed.needs_loaders),
       summary_ar: summary,
-    };
-
-    return new Response(JSON.stringify(result), {
-      status: 200,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
-  } catch (err: any) {
+  } catch (err) {
     console.error("parse-order error:", err);
-    const msg = err?.message || String(err);
-    let status = 502;
-    let userMsg = "مقدرتش أفهم الرسالة دلوقتي، جرّب تكتبها بشكل أوضح أو املأ الطلب يدوياً";
-    if (msg.includes("429") || msg.includes("quota") || msg.includes("rate")) {
-      status = 429;
-      userMsg = "عدد الطلبات زاد دلوقتي، استنى دقيقة وجرّب تاني";
-    }
-    return new Response(JSON.stringify({ error: userMsg }), {
-      status,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return jsonResponse(
+      { error: "مقدرتش أفهم الرسالة دلوقتي، جرّب تكتبها بشكل أوضح أو املأ الطلب يدوياً" },
+      502,
+    );
   }
 });

@@ -151,7 +151,20 @@ export default function AiOrderAssistant({ onApply }: Props) {
       })
 
       if (fnError) {
-        throw new ApiError(fnError.message || 'مقدرتش أفهم الرسالة دلوقتي، جرّب تاني أو املأ الطلب يدوياً')
+        // Supabase SDK بيرجّع رسالة إنجليزية عامة لما الحالة غير 2xx، فنقرأ رسالة العربي من الـ Response
+        let serverMsg = ''
+        const ctx = (fnError as { context?: Response }).context
+        if (ctx && typeof ctx.json === 'function') {
+          try {
+            const errJson = (await ctx.json()) as { error?: string }
+            if (typeof errJson?.error === 'string') serverMsg = errJson.error
+          } catch {
+            // تجاهل لو الرد مش JSON
+          }
+        }
+        throw new ApiError(
+          serverMsg || 'مقدرتش أفهم الرسالة دلوقتي، جرّب تاني أو املأ الطلب يدوياً',
+        )
       }
 
       if (data && typeof data === 'object' && 'error' in data && typeof data.error === 'string') {
