@@ -1,9 +1,82 @@
 import { useEffect, useRef, useState } from 'react'
+import { inGharbia } from '../../config/gharbia'
 import { ApiError, type ParsedShipmentAI } from '../../lib/api'
 import { VEHICLE_LABEL, num } from '../../lib/format'
 import { searchAreaPoint } from '../../lib/geocode'
 import { supabase } from '../../lib/supabase'
 import type { Point } from '../../types/pricing'
+
+const MISSING_LOCATIONS_ERROR =
+  'من فضلك اكتب مكان التحميل ومكان التفريغ بوضوح (مثال: من طنطا للمحلة الكبرى)'
+
+const OUT_OF_GHARBIA_ERROR =
+  'عذراً، الخدمة متاحة حالياً لنقل البضائع داخل محافظة الغربية فقط (طنطا، المحلة، كفر الزيات، زفتى، والمدن المجاورة لها).'
+
+function normalizeArabic(value: string): string {
+  return value
+    .replace(/[\u064B-\u065F\u0670]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/[،,.;:!?()\-_/\\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+// فحص احتياطي في الواجهة لمنع وضع دبابيس على شوارع داخل طنطا تحمل أسماء محافظات أخرى
+const OUTSIDE_GHARBIA_PATTERNS: RegExp[] = [
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:ال)?قاهره(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:ال)?جيزه(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:ال)?اسكندريه(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?اسوان(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:ال)?اقصر(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:ال)?منصوره(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:ال)?دقهليه(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:ال)?منوفيه(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?شبين\s*الكوم(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?قويسنا(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?بركه\s*السبع(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?بنها(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:ال)?قليوبيه(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?دمنهور(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:ال)?بحيره(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:ال)?زقازيق(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:ال)?شرقيه(?:\s|$)/,
+  // نستثني قرية "كفر الشيخ سليم" التابعة لطنطا داخل الغربية
+  /(?:^|\s)(?:و|ب|ل|لل)?كفر\s*الشيخ(?!\s*سليم)(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?دمياط(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?بور\s*سعيد(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:ال)?اسماعيليه(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:ال)?سويس(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:ال)?فيوم(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?بني\s*سويف(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:ال)?منيا(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?اسيوط(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?سوهاج(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?قنا(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?مطروح(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?شرم\s*الشيخ(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:ال)?غردقه(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?مرسي\s*علم(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:ال)?عريش(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?سيناء(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:6\s*)?اكتوبر(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?ميت\s*غمر(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?دسوق(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?شبرا\s*الخيمه(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?حلوان(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:ال)?معادي(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:ال)?تجمع(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:ال)?عبور(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:ال)?عاشر\s*من\s*رمضان(?:\s|$)/,
+  /(?:^|\s)(?:و|ب|ل|لل)?(?:ال)?سادات(?:\s|$)/,
+]
+
+function isOutsideGharbiaArea(area: string | null | undefined): boolean {
+  if (!area) return false
+  const normalized = normalizeArabic(area)
+  return OUTSIDE_GHARBIA_PATTERNS.some((re) => re.test(normalized))
+}
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string
@@ -171,27 +244,55 @@ export default function AiOrderAssistant({ onApply }: Props) {
         throw new ApiError(data.error)
       }
 
-      const parsed = data as ParsedShipmentAI
+      const parsed = data as ParsedShipmentAI & { out_of_gharbia?: boolean }
+      const pickupArea = parsed.pickup_area?.trim() ?? ''
+      const dropoffArea = parsed.dropoff_area?.trim() ?? ''
+
+      // 1) رفض أي مدينة أو محافظة خارج الغربية قبل وضع أي دبابيس على الخريطة
+      if (
+        parsed.out_of_gharbia === true ||
+        isOutsideGharbiaArea(pickupArea) ||
+        isOutsideGharbiaArea(dropoffArea)
+      ) {
+        throw new ApiError(OUT_OF_GHARBIA_ERROR)
+      }
+
+      // 2) التحقق من وجود مكان تحميل ومكان تفريغ واضحين قبل المتابعة
+      if (!pickupArea || !dropoffArea) {
+        throw new ApiError(MISSING_LOCATIONS_ERROR)
+      }
 
       setStep('geocoding')
+      const [pickupHit, dropoffHit] = await Promise.all([
+        searchAreaPoint(pickupArea),
+        searchAreaPoint(dropoffArea),
+      ])
+
+      const pickupPoint = pickupHit?.point ?? null
+      const dropoffPoint = dropoffHit?.point ?? null
+
+      // التأكد من أن الإحداثيات الناتجة تقع فعلياً داخل حدود محافظة الغربية
+      if (
+        (pickupPoint && !inGharbia(pickupPoint.lat, pickupPoint.lon)) ||
+        (dropoffPoint && !inGharbia(dropoffPoint.lat, dropoffPoint.lon))
+      ) {
+        throw new ApiError(OUT_OF_GHARBIA_ERROR)
+      }
+
+      if (!pickupPoint && !dropoffPoint) {
+        throw new ApiError(MISSING_LOCATIONS_ERROR)
+      }
+
       const unmatchedAreas: string[] = []
-      let pickupPoint: Point | null = null
-      let dropoffPoint: Point | null = null
-
-      if (parsed.pickup_area) {
-        const hit = await searchAreaPoint(parsed.pickup_area)
-        if (hit) pickupPoint = hit.point
-        else unmatchedAreas.push(`التحميل (${parsed.pickup_area})`)
-      }
-
-      if (parsed.dropoff_area) {
-        const hit = await searchAreaPoint(parsed.dropoff_area)
-        if (hit) dropoffPoint = hit.point
-        else unmatchedAreas.push(`التفريغ (${parsed.dropoff_area})`)
-      }
+      if (!pickupPoint) unmatchedAreas.push(`التحميل (${pickupArea})`)
+      if (!dropoffPoint) unmatchedAreas.push(`التفريغ (${dropoffArea})`)
 
       const filled: AiFilledOrder = {
-        parsed,
+        parsed: {
+          ...parsed,
+          pickup_area: pickupArea,
+          dropoff_area: dropoffArea,
+        },
         pickupPoint,
         dropoffPoint,
         unmatchedAreas,
