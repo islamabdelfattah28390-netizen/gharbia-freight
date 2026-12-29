@@ -158,9 +158,24 @@ create trigger trg_enforce_shipment_transitions
   for each row
   execute function public.enforce_shipment_transitions();
 
--- 5) سياسة RLS إضافية تضمن أن التاجر يقدر يأكد الاستلام أو يرفع اعتراض
+-- 5) سياسات RLS إضافية تضمن أن:
+--    - السائق يقدر يسجّل التسليم (in_transit -> awaiting_confirmation)
+--    - التاجر يقدر يأكد الاستلام أو يرفع اعتراض (awaiting_confirmation -> completed / disputed)
 do $$
 begin
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'shipments'
+      and policyname = 'Drivers mark in_transit shipments awaiting confirmation'
+  ) then
+    create policy "Drivers mark in_transit shipments awaiting confirmation"
+      on public.shipments
+      for update
+      using (driver_id = auth.uid() and status = 'in_transit')
+      with check (driver_id = auth.uid() and status = 'awaiting_confirmation');
+  end if;
+
   if not exists (
     select 1 from pg_policies
     where schemaname = 'public'
