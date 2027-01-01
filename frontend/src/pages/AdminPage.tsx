@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import AppHeader from '../components/layout/AppHeader'
+import PhoneBadge from '../components/common/PhoneBadge'
 import { VEHICLE_LABEL, num, osmLink, shortDate, timeAgo, whatsappLink } from '../lib/format'
 import { supabase } from '../lib/supabase'
 import type { Profile, Shipment, TopUpPaymentMethod, WalletTopUp } from '../types/db'
@@ -306,10 +307,11 @@ export default function AdminPage({ profile, onBack, onSignOut }: Props) {
                         <div className="text-xs text-slate-500">التاجر</div>
                         <div className="font-bold">{merchant?.full_name ?? 'غير معروف'}</div>
                         {merchant?.phone && (
-                          <div className="mt-1 flex items-center gap-3">
+                          <div className="mt-1 flex flex-wrap items-center gap-2">
                             <a href={`tel:${merchant.phone}`} className="font-bold text-sky-700 underline">
                               {merchant.phone}
                             </a>
+                            <PhoneBadge phone={merchant.phone} />
                             <a
                               href={whatsappLink(merchant.phone, 'أهلاً، معاك إدارة تطبيق نقلة الذكي بخصوص اعتراض الشحنة.')}
                               target="_blank"
@@ -326,10 +328,11 @@ export default function AdminPage({ profile, onBack, onSignOut }: Props) {
                         <div className="text-xs text-slate-500">السائق</div>
                         <div className="font-bold">{driver?.full_name ?? 'غير معروف'}</div>
                         {driver?.phone && (
-                          <div className="mt-1 flex items-center gap-3">
+                          <div className="mt-1 flex flex-wrap items-center gap-2">
                             <a href={`tel:${driver.phone}`} className="font-bold text-sky-700 underline">
                               {driver.phone}
                             </a>
+                            <PhoneBadge phone={driver.phone} />
                             <a
                               href={whatsappLink(driver.phone, 'أهلاً، معاك إدارة تطبيق نقلة الذكي بخصوص اعتراض الشحنة.')}
                               target="_blank"
@@ -387,9 +390,12 @@ export default function AdminPage({ profile, onBack, onSignOut }: Props) {
                           {driver?.full_name ?? 'سائق'}
                         </div>
                         {driver?.phone && (
-                          <a href={`tel:${driver.phone}`} className="text-xs font-bold text-sky-700 underline">
-                            {driver.phone}
-                          </a>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                            <a href={`tel:${driver.phone}`} className="text-xs font-bold text-sky-700 underline">
+                              {driver.phone}
+                            </a>
+                            <PhoneBadge phone={driver.phone} />
+                          </div>
                         )}
                       </div>
                       <div className="text-end">

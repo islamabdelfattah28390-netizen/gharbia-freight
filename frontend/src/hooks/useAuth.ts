@@ -20,7 +20,12 @@ function arabicError(message: string, code?: string): string {
   const m = message.toLowerCase()
   const c = (code ?? '').toLowerCase()
   if (m.includes('invalid login') || c === 'invalid_credentials') return 'الإيميل أو كلمة السر غلط'
-  if (m.includes('already registered') || c === 'user_already_exists' || c === 'email_exists') {
+  if (
+    m.includes('already registered') ||
+    c === 'user_already_exists' ||
+    c === 'email_exists' ||
+    (c === '23505' && m.includes('email'))
+  ) {
     return 'الإيميل ده مسجّل قبل كده'
   }
   if (m.includes('email not confirmed') || c === 'email_not_confirmed') {
@@ -35,8 +40,14 @@ function arabicError(message: string, code?: string): string {
   if (m.includes('rate limit') || c.includes('rate_limit')) {
     return 'محاولات كتير، استنى شوية وجرّب تاني'
   }
-  if ((m.includes('duplicate') || m.includes('unique') || m.includes('23505')) && m.includes('phone')) {
-    return 'رقم الموبايل ده مسجّل قبل كده بحساب تاني'
+  if (
+    c === '23505' ||
+    m.includes('23505') ||
+    m.includes('phone') ||
+    m.includes('idx_profiles_phone_unique') ||
+    m.includes('duplicate key')
+  ) {
+    return 'الرقم ده مسجّل قبل كده، سجّل دخولك أو استخدم رقم تاني'
   }
   if (m.includes('database error')) {
     return 'حصلت مشكلة في حفظ بيانات الحساب دلوقتي، اتأكد من بياناتك وجرّب تاني. لو المشكلة اتكررت ابعتلنا رسالة.'

@@ -10,6 +10,7 @@ import {
 } from '../../lib/format'
 import { supabase } from '../../lib/supabase'
 import type { Shipment } from '../../types/db'
+import PhoneBadge from '../common/PhoneBadge'
 import StatusBadge from './StatusBadge'
 
 const DISPUTE_PRESETS = ['لم أستلم البضاعة', 'البضاعة ناقصة أو تالفة', 'اختلاف على السعر المتفق عليه']
@@ -255,10 +256,11 @@ export default function MyShipments({ userId }: { userId: string }) {
                     السائق: <b>{driver.full_name}</b>
                   </span>
                   {driver.phone && (
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
                       <a href={`tel:${driver.phone}`} className="font-bold text-sky-700 underline">
                         {driver.phone}
                       </a>
+                      <PhoneBadge phone={driver.phone} />
                       <a
                         href={whatsappLink(driver.phone, 'أهلاً، أنا التاجر صاحب طلب الشحنة على نقلة الذكي.')}
                         target="_blank"

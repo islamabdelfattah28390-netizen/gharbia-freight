@@ -19,6 +19,18 @@ Deno.serve(async (req: Request) => {
     return new Response("Method not allowed", { status: 405 });
   }
 
+  // حماية الـ Webhook: لو WEBHOOK_SECRET مضبوط في Secrets لازم الطلب يبعت نفس القيمة
+  const webhookSecret = Deno.env.get("WEBHOOK_SECRET")?.trim();
+  if (webhookSecret) {
+    const providedSecret = req.headers.get("x-webhook-secret")?.trim();
+    if (!providedSecret || providedSecret !== webhookSecret) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+  }
+
   try {
     const payload = await req.json();
     const shipment: ShipmentPayload = payload.record || payload;
@@ -71,15 +83,17 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // 2) التحقق من أرصدة المحافظ (> -100)
+    // 2) التحقق من أرصدة المحافظ من جدول wallets (استبعاد أي سائق رصيده <= -100)
     const walletsRes = await fetch(
-      `${SUPABASE_URL}/rest/v1/driver_wallets?select=driver_id,balance&driver_id=in.(${validDriverIds.join(",")})`,
+      `${SUPABASE_URL}/rest/v1/wallets?select=driver_id,balance&driver_id=in.(${validDriverIds.join(",")})`,
       { headers }
     );
     let eligibleDriverIds = validDriverIds;
     if (walletsRes.ok) {
-      const wallets: Array<{ driver_id: string; balance: number }> = await walletsRes.json();
-      const blocked = new Set(wallets.filter((w) => w.balance < -100).map((w) => w.driver_id));
+      const wallets: Array<{ driver_id: string; balance: number | string }> = await walletsRes.json();
+      const blocked = new Set(
+        wallets.filter((w) => Number(w.balance) <= -100).map((w) => w.driver_id)
+      );
       eligibleDriverIds = validDriverIds.filter((id) => !blocked.has(id));
     }
 

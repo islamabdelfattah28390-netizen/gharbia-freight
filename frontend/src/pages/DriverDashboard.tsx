@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import AppHeader from '../components/layout/AppHeader'
+import PhoneBadge from '../components/common/PhoneBadge'
 import TopUpModal from '../components/driver/TopUpModal'
 import VehicleForm from '../components/driver/VehicleForm'
 import WalletCard from '../components/driver/WalletCard'
@@ -425,10 +426,11 @@ export default function DriverDashboard({ profile, onOpenAdmin, onSignOut }: Pro
                     التاجر: <b>{merchant.full_name}</b>
                   </span>
                   {merchant.phone && (
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
                       <a href={`tel:${merchant.phone}`} className="font-bold text-sky-700 underline">
                         {merchant.phone}
                       </a>
+                      <PhoneBadge phone={merchant.phone} />
                       <a
                         href={whatsappLink(merchant.phone, 'أهلاً، أنا سائق نقلة الذكي بخصوص طلب الشحنة.')}
                         target="_blank"
@@ -499,10 +501,11 @@ export default function DriverDashboard({ profile, onOpenAdmin, onSignOut }: Pro
                       <span>
                         التاجر: <b>{m.full_name}</b>
                       </span>
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap items-center gap-2">
                         <a href={`tel:${m.phone}`} className="font-bold text-sky-700 underline">
                           {m.phone}
                         </a>
+                        <PhoneBadge phone={m.phone} />
                         <a
                           href={whatsappLink(m.phone, 'أهلاً، تم تسليم الشحنة — برجاء تأكيد الاستلام من تطبيق نقلة الذكي.')}
                           target="_blank"

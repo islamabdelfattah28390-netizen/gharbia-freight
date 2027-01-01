@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import type { AuthResult, SignUpInput } from '../hooks/useAuth'
 import { normalizeEgyptPhone, validateEgyptPhone } from '../lib/format'
+import { supabase } from '../lib/supabase'
 import type { UserRole } from '../types/db'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -83,6 +84,22 @@ export default function AuthPage({
     }
 
     setBusy(true)
+    if (mode === 'signup') {
+      // التحقق الفوري من عدم استخدام رقم الموبايل لحساب آخر قبل إنشاء الحساب
+      const { data: available, error: checkErr } = await supabase.rpc('check_phone_available', {
+        p_phone: normalizedPhone,
+      })
+      if (checkErr) {
+        if (checkErr.code !== '42883') {
+          console.error('check_phone_available error:', checkErr)
+        }
+      } else if (available === false) {
+        setBusy(false)
+        setError('الرقم ده مسجّل قبل كده، سجّل دخولك أو استخدم رقم تاني')
+        return
+      }
+    }
+
     const result =
       mode === 'login'
         ? await onSignIn(email.trim(), password)
@@ -175,8 +192,9 @@ export default function AuthPage({
                   id="phone"
                   name="phone"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={(e) => setPhone(normalizeEgyptPhone(e.target.value))}
                   inputMode="tel"
+                  maxLength={14}
                   placeholder="رقم الموبايل (01012345678)"
                   autoComplete="tel"
                   className={inputClass}
@@ -186,8 +204,9 @@ export default function AuthPage({
                   id="phone-confirm"
                   name="phoneConfirm"
                   value={phoneConfirm}
-                  onChange={(e) => setPhoneConfirm(e.target.value)}
+                  onChange={(e) => setPhoneConfirm(normalizeEgyptPhone(e.target.value))}
                   inputMode="tel"
+                  maxLength={14}
                   placeholder="أكّد رقم الموبايل"
                   autoComplete="off"
                   className={inputClass}

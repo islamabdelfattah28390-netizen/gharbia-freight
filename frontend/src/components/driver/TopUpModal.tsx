@@ -4,8 +4,8 @@ import { num, shortDate } from '../../lib/format'
 import { supabase } from '../../lib/supabase'
 import type { TopUpPaymentMethod, TopUpStatus, WalletTopUp } from '../../types/db'
 
-const VODAFONE_CASH_NUMBER = '01000000000'
-const INSTAPAY_ADDRESS = 'naqla@instapay'
+const VODAFONE_CASH_NUMBER = '01017076777'
+const INSTAPAY_ADDRESS = 'islam.0269@instapay'
 
 const METHOD_LABEL: Record<TopUpPaymentMethod, string> = {
   vodafone_cash: 'فودافون كاش',

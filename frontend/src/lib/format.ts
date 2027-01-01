@@ -76,18 +76,19 @@ export function expiryCountdown(
   return `متبقي ${h === 1 ? 'ساعة' : `${num(h, 0)} ساعة`} و${num(m, 0)} دقيقة`
 }
 
-/** تحويل الأرقام العربية إلى إنجليزية وتنظيف المسافات وكود الدولة +20 */
+/** تحويل الأرقام العربية والفارسية إلى إنجليزية وتنظيف المسافات والشرطات وكود الدولة +20 */
 export function normalizeEgyptPhone(raw: string): string {
   const western = raw
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[\s\-()]/g, '')
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\s\-()]+/g, '')
   if (western.startsWith('+20')) return `0${western.slice(3)}`
   if (western.startsWith('0020')) return `0${western.slice(4)}`
   if (western.startsWith('20') && western.length === 12) return `0${western.slice(2)}`
   return western
 }
 
-const EGYPT_PHONE_RE = /^01[0125]\d{8}$/
+const EGYPT_PHONE_RE = /^01[0125][0-9]{8}$/
 const REPEATED_SUFFIX_RE = /^01[0125](\d)\1{7}$/
 const OBVIOUS_FAKE_SUFFIXES = new Set([
   '12345678',
@@ -98,9 +99,13 @@ const OBVIOUS_FAKE_SUFFIXES = new Set([
   '00112233',
 ])
 
+export function isValidEgyptPhone(raw: string): boolean {
+  return EGYPT_PHONE_RE.test(normalizeEgyptPhone(raw))
+}
+
 export function validateEgyptPhone(normalized: string): string | null {
   if (!EGYPT_PHONE_RE.test(normalized)) {
-    return 'رقم الموبايل لازم يكون رقم مصري صحيح من ١١ رقم يبدأ بـ 010 أو 011 أو 012 أو 015'
+    return 'أدخل رقم موبايل مصري صحيح مكون من 11 رقماً يبدأ بـ 010 أو 011 أو 012 أو 015'
   }
   const suffix = normalized.slice(3)
   if (REPEATED_SUFFIX_RE.test(normalized) || OBVIOUS_FAKE_SUFFIXES.has(suffix)) {
