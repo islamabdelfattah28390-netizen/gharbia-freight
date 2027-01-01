@@ -16,6 +16,7 @@ export interface Profile {
   full_name: string
   phone: string | null
   role: UserRole
+  is_admin?: boolean
 }
 
 export interface Vehicle {
@@ -71,4 +72,19 @@ export interface WalletTransaction {
 export interface WalletSettings {
   commissionRate: number
   minBalance: number
+}
+
+export type TopUpPaymentMethod = 'vodafone_cash' | 'instapay'
+export type TopUpStatus = 'pending' | 'approved' | 'rejected'
+
+export interface WalletTopUp {
+  id: string
+  driver_id: string
+  amount: number
+  payment_method: TopUpPaymentMethod
+  sender_reference: string
+  status: TopUpStatus
+  admin_note: string | null
+  created_at: string
+  reviewed_at: string | null
 }

@@ -118,7 +118,7 @@ export function useAuth() {
     setProfileError(null)
     void supabase
       .from('profiles')
-      .select('id, full_name, phone, role')
+      .select('*')
       .eq('id', userId)
       .single()
       .then(({ data, error }) => {

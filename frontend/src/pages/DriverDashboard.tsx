@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import AppHeader from '../components/layout/AppHeader'
+import TopUpModal from '../components/driver/TopUpModal'
 import VehicleForm from '../components/driver/VehicleForm'
 import WalletCard from '../components/driver/WalletCard'
 import StatusBadge from '../components/shipment/StatusBadge'
@@ -20,6 +21,7 @@ import type { Profile, Shipment, Vehicle } from '../types/db'
 
 interface Props {
   profile: Profile
+  onOpenAdmin?: () => void
   onSignOut: () => void
 }
 
@@ -166,10 +168,11 @@ function NotificationsCard({ userId }: { userId: string }) {
   )
 }
 
-export default function DriverDashboard({ profile, onSignOut }: Props) {
+export default function DriverDashboard({ profile, onOpenAdmin, onSignOut }: Props) {
   // undefined = لسه بيحمّل | null = مفيش عربية مسجلة
   const [vehicle, setVehicle] = useState<Vehicle | null | undefined>(undefined)
   const [vehicleError, setVehicleError] = useState<string | null>(null)
+  const [topUpOpen, setTopUpOpen] = useState(false)
   const { shipments, people, loading, error, refresh } = useShipments(profile.id)
   const {
     wallet,
@@ -293,7 +296,15 @@ export default function DriverDashboard({ profile, onSignOut }: Props) {
     await Promise.all([refresh(), refreshWallet()])
   }
 
-  const header = <AppHeader name={profile.full_name} roleLabel="سائق" onSignOut={onSignOut} />
+  const header = (
+    <AppHeader
+      name={profile.full_name}
+      roleLabel="سائق"
+      isAdmin={Boolean(profile.is_admin)}
+      onOpenAdmin={onOpenAdmin}
+      onSignOut={onSignOut}
+    />
+  )
 
   if (vehicleError) {
     return (
@@ -332,13 +343,30 @@ export default function DriverDashboard({ profile, onSignOut }: Props) {
 
       <div className="mx-auto max-w-3xl space-y-6 p-4">
         {/* المحفظة */}
-        <WalletCard
-          wallet={wallet}
-          transactions={transactions}
-          settings={settings}
-          blocked={blocked}
-          loading={walletLoading}
-        />
+        <div className="space-y-2">
+          <WalletCard
+            wallet={wallet}
+            transactions={transactions}
+            settings={settings}
+            blocked={blocked}
+            loading={walletLoading}
+          />
+          <button
+            type="button"
+            onClick={() => setTopUpOpen(true)}
+            className="w-full rounded-xl bg-emerald-600 p-3 font-bold text-white shadow-sm hover:bg-emerald-700"
+          >
+            شحن المحفظة / تسديد العمولة
+          </button>
+        </div>
+
+        {topUpOpen && (
+          <TopUpModal
+            driverId={profile.id}
+            onClose={() => setTopUpOpen(false)}
+            onSubmitted={() => void refreshWallet()}
+          />
+        )}
 
         {/* ملخص */}
         <div className="grid grid-cols-3 gap-3 text-center">

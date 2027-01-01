@@ -15,10 +15,11 @@ import type { PickTarget, Point, QuoteRequest, VehicleType } from '../types/pric
 
 interface Props {
   profile: Profile
+  onOpenAdmin?: () => void
   onSignOut: () => void
 }
 
-export default function MerchantPage({ profile, onSignOut }: Props) {
+export default function MerchantPage({ profile, onOpenAdmin, onSignOut }: Props) {
   const [tab, setTab] = useState<'new' | 'orders'>('new')
   const [pickup, setPickup] = useState<Point | null>(null)
   const [dropoff, setDropoff] = useState<Point | null>(null)
@@ -111,7 +112,13 @@ export default function MerchantPage({ profile, onSignOut }: Props) {
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-800">
-      <AppHeader name={profile.full_name} roleLabel="تاجر" onSignOut={onSignOut}>
+      <AppHeader
+        name={profile.full_name}
+        roleLabel="تاجر"
+        isAdmin={Boolean(profile.is_admin)}
+        onOpenAdmin={onOpenAdmin}
+        onSignOut={onSignOut}
+      >
         <nav className="flex gap-2">
           <button type="button" className={tabClass(tab === 'new')} onClick={() => setTab('new')}>
             طلب جديد
